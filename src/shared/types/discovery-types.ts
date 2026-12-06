@@ -21,12 +21,13 @@ export type MetadataProviderCapabilities = {
     personal: boolean;
 };
 
-export type MetadataProviderId = 'listenbrainz' | 'musicbrainz';
+export type MetadataProviderId = 'lastfm' | 'listenbrainz' | 'musicbrainz';
 
 export const METADATA_PROVIDER_CAPABILITIES: Record<
     MetadataProviderId,
     MetadataProviderCapabilities
 > = {
+    lastfm: { catalog: true, feeds: true, personal: true },
     listenbrainz: { catalog: false, feeds: true, personal: true },
     musicbrainz: { catalog: true, feeds: false, personal: false },
 };
@@ -80,6 +81,13 @@ export type DiscoveryFeed = {
     items: DiscoveryAlbum[];
     title: string;
 };
+
+/**
+ * Which providers the discovery page asks. `both` merges a MetaBrainz catalog
+ * search with a Last.fm one, so the user does not have to pick a provider per
+ * query.
+ */
+export type DiscoveryProviderMode = 'both' | 'lastfm' | 'metabrainz';
 
 export type DiscoveryTrack = {
     artist: null | string;

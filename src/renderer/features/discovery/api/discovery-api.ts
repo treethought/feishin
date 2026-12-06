@@ -3,6 +3,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { discoveryKeys } from '/@/renderer/features/discovery/api/query-keys';
 import {
     DiscoveryContext,
+    DiscoveryCredentials,
     DownloadBackendConfig,
     DownloadTask,
     METADATA_PROVIDER_CAPABILITIES,
@@ -34,6 +35,23 @@ const hasCapability = (
     providerId: MetadataProviderId,
     capability: keyof MetadataProviderCapabilities,
 ) => METADATA_PROVIDER_CAPABILITIES[providerId][capability];
+
+/**
+ * Each personal provider reads one username out of the context. Providers
+ * without the personal capability are never asked, so they need no entry.
+ */
+const PERSONAL_USERNAME_CREDENTIALS: Partial<
+    Record<MetadataProviderId, keyof DiscoveryCredentials>
+> = {
+    lastfm: 'lastfmUsername',
+    listenbrainz: 'listenbrainzUsername',
+};
+
+const hasPersonalIdentity = (providerId: MetadataProviderId, context?: DiscoveryContext) => {
+    const credential = PERSONAL_USERNAME_CREDENTIALS[providerId];
+
+    return Boolean(credential && context?.credentials?.[credential]?.trim());
+};
 
 const isBackendConfigured = (config: DownloadBackendConfig) =>
     Boolean(config.baseUrl && config.apiKey);
@@ -76,15 +94,14 @@ export const discoveryQueries = {
         queryOptions({
             enabled: hasCapability(providerId, 'feeds'),
             queryFn: () => getDiscoveryBridge().getFeeds(providerId, context),
-            queryKey: discoveryKeys.feeds(providerId),
+            queryKey: discoveryKeys.feeds(providerId, context),
         }),
     recommendations: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         queryOptions({
             // Without a username there is nothing personal to fetch, and a
             // provider without the capability is never asked.
             enabled:
-                hasCapability(providerId, 'personal') &&
-                Boolean(context?.credentials?.listenbrainzUsername),
+                hasCapability(providerId, 'personal') && hasPersonalIdentity(providerId, context),
             queryFn: () => getDiscoveryBridge().getRecommendations(providerId, context),
             queryKey: discoveryKeys.recommendations(providerId, context),
         }),

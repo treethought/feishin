@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import isElectron from 'is-electron';
 import { Suspense, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,61 +12,103 @@ import { DiscoveryAlbumGrid } from '/@/renderer/features/discovery/components/di
 import { DiscoveryFeeds } from '/@/renderer/features/discovery/components/discovery-feeds';
 import { DiscoveryQueue } from '/@/renderer/features/discovery/components/discovery-queue';
 import { DiscoverySearchInput } from '/@/renderer/features/discovery/components/discovery-search-input';
+import { dedupeAlbums } from '/@/renderer/features/discovery/utils/dedupe';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
-import { useDiscoveryEnabled, useDiscoverySettings } from '/@/renderer/store/settings.store';
+import {
+    useDiscoveryEnabled,
+    useDiscoverySettings,
+    useLastfmApiKey,
+} from '/@/renderer/store/settings.store';
 import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
-import { Select } from '/@/shared/components/select/select';
 import { Skeleton } from '/@/shared/components/skeleton/skeleton';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import {
     DiscoveryAlbum,
+    DiscoveryContext,
+    DiscoveryProviderMode,
     METADATA_PROVIDER_CAPABILITIES,
     MetadataProviderId,
 } from '/@/shared/types/discovery-types';
 
 const PLACEHOLDER_COUNT = 3;
 
-const PROVIDER_LABELS: Record<MetadataProviderId, string> = {
-    listenbrainz: 'page.discovery.provider.listenbrainz',
-    musicbrainz: 'page.discovery.provider.musicbrainz',
+/**
+ * Which providers each mode asks. The lists are filtered through the capability
+ * table before any query runs, so a provider is never asked for something it
+ * cannot answer.
+ */
+const MODE_PROVIDER_IDS: Record<
+    DiscoveryProviderMode,
+    { feeds: MetadataProviderId[]; search: MetadataProviderId[] }
+> = {
+    both: { feeds: ['listenbrainz', 'lastfm'], search: ['musicbrainz', 'lastfm'] },
+    lastfm: { feeds: ['lastfm'], search: ['lastfm'] },
+    metabrainz: { feeds: ['listenbrainz'], search: ['musicbrainz'] },
 };
 
-const PROVIDER_IDS = Object.keys(METADATA_PROVIDER_CAPABILITIES) as MetadataProviderId[];
+const searchProvidersFor = (mode: DiscoveryProviderMode): MetadataProviderId[] =>
+    MODE_PROVIDER_IDS[mode].search.filter(
+        (providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].catalog,
+    );
 
-const SEARCH_PROVIDER_IDS = PROVIDER_IDS.filter(
-    (providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].catalog,
-);
-
-const FEED_PROVIDER_ID: MetadataProviderId =
-    PROVIDER_IDS.find((providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].feeds) ??
-    'listenbrainz';
+const feedProvidersFor = (mode: DiscoveryProviderMode): MetadataProviderId[] =>
+    MODE_PROVIDER_IDS[mode].feeds.filter(
+        (providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].feeds,
+    );
 
 const DiscoveryPage = () => {
     const { t } = useTranslation();
-    const { backendApiKey, backendUrl, metadataProvider } = useDiscoverySettings();
+    const { backendApiKey, backendUrl, lastfmUsername, listenbrainzUsername, providerMode } =
+        useDiscoverySettings();
+    const lastfmApiKey = useLastfmApiKey();
 
     const [query, setQuery] = useState('');
     const [selectedAlbum, setSelectedAlbum] = useState<DiscoveryAlbum | null>(null);
-    const [providerOverride, setProviderOverride] = useState<MetadataProviderId | null>(null);
 
-    const searchProviderId =
-        providerOverride ??
-        (METADATA_PROVIDER_CAPABILITIES[metadataProvider].catalog
-            ? metadataProvider
-            : SEARCH_PROVIDER_IDS[0]);
+    const context = useMemo<DiscoveryContext>(
+        () => ({ credentials: { lastfmApiKey, lastfmUsername, listenbrainzUsername } }),
+        [lastfmApiKey, lastfmUsername, listenbrainzUsername],
+    );
+
+    const searchProviderIds = useMemo(() => searchProvidersFor(providerMode), [providerMode]);
+    const feedProviderIds = useMemo(() => feedProvidersFor(providerMode), [providerMode]);
+
+    // One query per provider: hooks cannot be called in a loop, and the list
+    // length changes with the mode.
+    const albumQueries = useQueries({
+        queries: searchProviderIds.map((providerId) =>
+            discoveryQueries.searchAlbums(providerId, query, context),
+        ),
+    });
+
+    const feedQueries = useQueries({
+        queries: feedProviderIds.map((providerId) => discoveryQueries.feeds(providerId, context)),
+    });
+
+    // The catalog providers share no identifiers, so the merged list is matched
+    // on names.
+    const albums = dedupeAlbums(albumQueries.flatMap((albumQuery) => albumQuery.data ?? []));
+
+    const feeds = feedQueries.flatMap((feedQuery) => feedQuery.data ?? []);
+
+    const isSearchPending = albumQueries.some((albumQuery) => albumQuery.isPending);
+    // One provider failing must not hide the other provider's results, so this is
+    // true only when nothing came back at all.
+    const isSearchError =
+        albumQueries.length > 0 && albumQueries.every((albumQuery) => albumQuery.isError);
+    const isFeedPending = feedQueries.some((feedQuery) => feedQuery.isPending);
+    const isFeedError =
+        feedQueries.length > 0 && feedQueries.every((feedQuery) => feedQuery.isError);
 
     const config = useMemo(
         () => ({ apiKey: backendApiKey, baseUrl: backendUrl }),
         [backendApiKey, backendUrl],
     );
-
-    const albumQuery = useQuery(discoveryQueries.searchAlbums(searchProviderId, query));
-    const feedQuery = useQuery(discoveryQueries.feeds(FEED_PROVIDER_ID));
 
     const isSearching = query.trim().length > 0;
 
@@ -79,15 +121,16 @@ const DiscoveryPage = () => {
     );
 
     const renderResults = () => {
-        if (albumQuery.isPending) {
+        if (isSearchPending) {
             return renderPlaceholders();
         }
 
-        if (albumQuery.isError) {
+        // One provider failing must not hide the other provider's results.
+        if (isSearchError) {
             return <Text size="sm">{t('page.discovery.searchFailed')}</Text>;
         }
 
-        if (albumQuery.data.length === 0) {
+        if (albums.length === 0) {
             return (
                 <Text isMuted size="sm">
                     {t('page.discovery.noResults')}
@@ -97,7 +140,7 @@ const DiscoveryPage = () => {
 
         return (
             <DiscoveryAlbumGrid
-                albums={albumQuery.data}
+                albums={albums}
                 onSelect={setSelectedAlbum}
                 selectedId={selectedAlbum?.id}
             />
@@ -105,15 +148,15 @@ const DiscoveryPage = () => {
     };
 
     const renderFeeds = () => {
-        if (feedQuery.isPending) {
+        if (isFeedPending) {
             return renderPlaceholders();
         }
 
-        if (feedQuery.isError) {
+        if (isFeedError) {
             return <Text size="sm">{t('page.discovery.feedsFailed')}</Text>;
         }
 
-        const hasItems = feedQuery.data.some((feed) => feed.items.length > 0);
+        const hasItems = feeds.some((feed) => feed.items.length > 0);
         if (!hasItems) {
             return (
                 <Text isMuted size="sm">
@@ -124,7 +167,7 @@ const DiscoveryPage = () => {
 
         return (
             <DiscoveryFeeds
-                feeds={feedQuery.data}
+                feeds={feeds}
                 onSelect={setSelectedAlbum}
                 selectedId={selectedAlbum?.id}
             />
@@ -139,18 +182,6 @@ const DiscoveryPage = () => {
                         <LibraryHeaderBar.Title>{t('page.discovery.title')}</LibraryHeaderBar.Title>
                     </LibraryHeaderBar>
                     <Group gap="sm" wrap="nowrap">
-                        {SEARCH_PROVIDER_IDS.length > 1 && (
-                            <Select
-                                data={SEARCH_PROVIDER_IDS.map((providerId) => ({
-                                    label: t(PROVIDER_LABELS[providerId]),
-                                    value: providerId,
-                                }))}
-                                onChange={(value) =>
-                                    setProviderOverride(value as MetadataProviderId | null)
-                                }
-                                value={searchProviderId}
-                            />
-                        )}
                         <DiscoverySearchInput onChange={setQuery} />
                     </Group>
                 </Group>
@@ -160,6 +191,7 @@ const DiscoveryPage = () => {
                     {selectedAlbum && (
                         <DiscoveryAlbumDetail
                             album={selectedAlbum}
+                            context={context}
                             // Remount on album change: the download panel keeps
                             // search results and peer selection in local state.
                             key={`${selectedAlbum.providerId}-${selectedAlbum.id}`}

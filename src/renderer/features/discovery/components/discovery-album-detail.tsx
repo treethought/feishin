@@ -23,7 +23,9 @@ import { TextTitle } from '/@/shared/components/text-title/text-title';
 import { Text } from '/@/shared/components/text/text';
 import {
     DiscoveryAlbum,
+    DiscoveryContext,
     DiscoveryTrack,
+    METADATA_PROVIDER_CAPABILITIES,
     PreviewRequest,
     PreviewSource,
     TRACKLIST_PROVIDER_ID,
@@ -68,13 +70,19 @@ const previewQueryKey = (request: PreviewRequest) =>
 
 interface DiscoveryAlbumDetailProps {
     album: DiscoveryAlbum;
+    context: DiscoveryContext;
     onClose: () => void;
 }
 
-export const DiscoveryAlbumDetail = ({ album, onClose }: DiscoveryAlbumDetailProps) => {
+export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbumDetailProps) => {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
-    const trackQuery = useQuery(discoveryQueries.albumTracks(TRACKLIST_PROVIDER_ID, album.id));
+    // Feed items carry a catalog id from a provider without a catalog, so resolve
+    // the tracklist against whichever provider can actually answer for this album.
+    const trackProviderId = METADATA_PROVIDER_CAPABILITIES[album.providerId].catalog
+        ? album.providerId
+        : TRACKLIST_PROVIDER_ID;
+    const trackQuery = useQuery(discoveryQueries.albumTracks(trackProviderId, album.id, context));
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const latestRequestRef = useRef(0);

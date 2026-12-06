@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 
+import { lastfmProvider } from './lastfm';
 import { listenbrainzProvider } from './listenbrainz';
 import { musicbrainzProvider } from './musicbrainz';
 import { resolvePreview } from './preview';
@@ -25,6 +26,7 @@ import {
  * can honour. The renderer reaches it through `window.api.discovery`.
  */
 const providers: Record<MetadataProviderId, MetadataProvider> = {
+    lastfm: lastfmProvider,
     listenbrainz: listenbrainzProvider,
     musicbrainz: musicbrainzProvider,
 };

@@ -18,7 +18,10 @@ const configFingerprint = (config: DownloadBackendConfig) =>
  * one alongside the username.
  */
 const identityFingerprint = (context?: DiscoveryContext) =>
-    context?.credentials?.listenbrainzUsername ?? 'anonymous';
+    [
+        context?.credentials?.listenbrainzUsername?.trim() ?? '',
+        context?.credentials?.lastfmUsername?.trim() ?? '',
+    ].join('|');
 
 /**
  * Discovery reads are provider and backend calls rather than music server calls,
@@ -38,7 +41,8 @@ export const discoveryKeys = {
         ['discovery', 'backend-search', configFingerprint(config), query] as const,
     downloadQueue: (config: DownloadBackendConfig) =>
         ['discovery', 'backend-queue', configFingerprint(config)] as const,
-    feeds: (providerId: MetadataProviderId) => ['discovery', 'feeds', providerId] as const,
+    feeds: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
+        ['discovery', 'feeds', providerId, identityFingerprint(context)] as const,
     recommendations: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         ['discovery', 'recommendations', providerId, identityFingerprint(context)] as const,
 };

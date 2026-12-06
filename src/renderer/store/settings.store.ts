@@ -609,7 +609,9 @@ const DiscoverySettingsSchema = z.object({
     backendApiKey: z.string(),
     backendUrl: z.string(),
     enabled: z.boolean(),
-    metadataProvider: z.enum(['listenbrainz', 'musicbrainz']),
+    lastfmUsername: z.string(),
+    listenbrainzUsername: z.string(),
+    providerMode: z.enum(['both', 'lastfm', 'metabrainz']),
 });
 
 const HotkeyBindingSchema = z.object({
@@ -1344,7 +1346,9 @@ const initialState: SettingsState = {
         backendApiKey: '',
         backendUrl: '',
         enabled: true,
-        metadataProvider: 'musicbrainz',
+        lastfmUsername: '',
+        listenbrainzUsername: '',
+        providerMode: 'metabrainz',
     },
     font: {
         builtIn: 'Inter',
@@ -2976,10 +2980,29 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 36) {
+                    if (state.discovery.providerMode === undefined) {
+                        state.discovery.providerMode = 'metabrainz';
+                    }
+
+                    if (state.discovery.listenbrainzUsername === undefined) {
+                        state.discovery.listenbrainzUsername = '';
+                    }
+
+                    if (state.discovery.lastfmUsername === undefined) {
+                        state.discovery.lastfmUsername = '';
+                    }
+
+                    // A single-provider setting cannot express a merged mode, and
+                    // nothing reads it any more, so it would only confuse a
+                    // hand-edited or re-imported settings file.
+                    delete (state.discovery as Record<string, unknown>).metadataProvider;
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 35,
+            version: 36,
         },
     ),
 );

@@ -5,28 +5,35 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { useDiscoverySettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
+import {
+    useDiscoverySettings,
+    useLastfmApiKey,
+    useSettingsStoreActions,
+} from '/@/renderer/store/settings.store';
 import { PasswordInput } from '/@/shared/components/password-input/password-input';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 import { TextInput } from '/@/shared/components/text-input/text-input';
-import {
-    METADATA_PROVIDER_CAPABILITIES,
-    MetadataProviderId,
-} from '/@/shared/types/discovery-types';
+import { DiscoveryProviderMode } from '/@/shared/types/discovery-types';
 
-const PROVIDER_LABELS: Record<MetadataProviderId, string> = {
-    listenbrainz: 'setting.discoveryProviderListenbrainz',
-    musicbrainz: 'setting.discoveryProviderMusicbrainz',
+const PROVIDER_MODE_LABELS: Record<DiscoveryProviderMode, string> = {
+    both: 'setting.discoveryProviderMode_optionBoth',
+    lastfm: 'setting.discoveryProviderMode_optionLastfm',
+    metabrainz: 'setting.discoveryProviderMode_optionMetabrainz',
 };
 
-const SEARCH_PROVIDER_IDS = (
-    Object.keys(METADATA_PROVIDER_CAPABILITIES) as MetadataProviderId[]
-).filter((providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].catalog);
+const PROVIDER_MODE_DESCRIPTIONS: Record<DiscoveryProviderMode, string> = {
+    both: 'setting.discoveryProviderMode_descriptionBoth',
+    lastfm: 'setting.discoveryProviderMode_descriptionLastfm',
+    metabrainz: 'setting.discoveryProviderMode_descriptionMetabrainz',
+};
+
+const PROVIDER_MODES: DiscoveryProviderMode[] = ['metabrainz', 'lastfm', 'both'];
 
 export const DiscoverySettings = memo(() => {
     const { t } = useTranslation();
     const settings = useDiscoverySettings();
+    const lastfmApiKey = useLastfmApiKey();
     const { setSettings } = useSettingsStoreActions();
 
     const options: SettingOption[] = [
@@ -77,27 +84,64 @@ export const DiscoverySettings = memo(() => {
         {
             control: (
                 <Select
-                    aria-label={t('setting.discoveryMetadataProvider')}
-                    data={SEARCH_PROVIDER_IDS.map((providerId) => ({
-                        label: t(PROVIDER_LABELS[providerId]),
-                        value: providerId,
+                    aria-label={t('setting.discoveryProviderMode')}
+                    data={PROVIDER_MODES.map((mode) => ({
+                        label: t(PROVIDER_MODE_LABELS[mode]),
+                        value: mode,
                     }))}
-                    defaultValue={settings.metadataProvider}
+                    defaultValue={settings.providerMode}
                     onChange={(value) => {
                         if (!value) {
                             return;
                         }
 
                         setSettings({
-                            discovery: { metadataProvider: value as MetadataProviderId },
+                            discovery: { providerMode: value as DiscoveryProviderMode },
                         });
                     }}
                     width="20rem"
                 />
             ),
-            description: t('setting.discoveryMetadataProvider', { context: 'description' }),
+            description: t(PROVIDER_MODE_DESCRIPTIONS[settings.providerMode]),
             isHidden: !settings.enabled,
-            title: t('setting.discoveryMetadataProvider'),
+            title: t('setting.discoveryProviderMode'),
+        },
+        {
+            control: (
+                <TextInput
+                    aria-label={t('setting.discoveryListenbrainzUsername')}
+                    defaultValue={settings.listenbrainzUsername}
+                    onChange={(e) => {
+                        setSettings({
+                            discovery: { listenbrainzUsername: e.currentTarget.value },
+                        });
+                    }}
+                    width="20rem"
+                />
+            ),
+            description: t('setting.discoveryListenbrainzUsername', { context: 'description' }),
+            isHidden: !settings.enabled,
+            title: t('setting.discoveryListenbrainzUsername'),
+        },
+        {
+            control: (
+                <TextInput
+                    aria-label={t('setting.discoveryLastfmUsername')}
+                    defaultValue={settings.lastfmUsername}
+                    onChange={(e) => {
+                        setSettings({ discovery: { lastfmUsername: e.currentTarget.value } });
+                    }}
+                    width="20rem"
+                />
+            ),
+            description: t('setting.discoveryLastfmUsername', {
+                context: 'description',
+                keyStatus: lastfmApiKey
+                    ? t('setting.discoveryLastfmApiKeySet')
+                    : t('setting.discoveryLastfmApiKeyUnset'),
+            }),
+            isHidden: !settings.enabled,
+            title: t('setting.discoveryLastfmUsername'),
         },
     ];
 
