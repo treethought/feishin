@@ -302,6 +302,8 @@ export const musicbrainzProvider: MetadataProvider = {
     getAlbumTracks,
     getArtistAlbums,
     getFeeds: async (): Promise<DiscoveryFeed[]> => [],
+    // MusicBrainz has no per-user data, so it cannot recommend anything.
+    getRecommendations: async (): Promise<DiscoveryAlbum[]> => [],
     id: 'musicbrainz',
     searchAlbums,
     searchArtists,

@@ -1,4 +1,5 @@
 import {
+    DiscoveryContext,
     DownloadBackendConfig,
     DownloadQuery,
     MetadataProviderId,
@@ -10,6 +11,14 @@ import {
  */
 const configFingerprint = (config: DownloadBackendConfig) =>
     `${config.baseUrl}|${config.apiKey ? 'auth' : 'anon'}`;
+
+/**
+ * A username is safe to key on; a secret is not. The Last.fm API key is
+ * deliberately absent, so it can never leak into a key even if a caller passes
+ * one alongside the username.
+ */
+const identityFingerprint = (context?: DiscoveryContext) =>
+    context?.credentials?.listenbrainzUsername ?? 'anonymous';
 
 /**
  * Discovery reads are provider and backend calls rather than music server calls,
@@ -30,4 +39,6 @@ export const discoveryKeys = {
     downloadQueue: (config: DownloadBackendConfig) =>
         ['discovery', 'backend-queue', configFingerprint(config)] as const,
     feeds: (providerId: MetadataProviderId) => ['discovery', 'feeds', providerId] as const,
+    recommendations: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
+        ['discovery', 'recommendations', providerId, identityFingerprint(context)] as const,
 };

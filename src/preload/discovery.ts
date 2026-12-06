@@ -3,6 +3,7 @@ import { ipcRenderer } from 'electron';
 import {
     DiscoveryAlbum,
     DiscoveryArtist,
+    DiscoveryContext,
     DiscoveryFeed,
     DiscoveryTrack,
     DownloadBackendConfig,
@@ -20,30 +21,42 @@ const searchAlbums = (
     providerId: MetadataProviderId,
     query: string,
     opts?: SearchOpts,
+    context?: DiscoveryContext,
 ): Promise<DiscoveryAlbum[]> =>
-    ipcRenderer.invoke('discovery-search-albums', { opts, providerId, query });
+    ipcRenderer.invoke('discovery-search-albums', { context, opts, providerId, query });
 
 const searchArtists = (
     providerId: MetadataProviderId,
     query: string,
     opts?: SearchOpts,
+    context?: DiscoveryContext,
 ): Promise<DiscoveryArtist[]> =>
-    ipcRenderer.invoke('discovery-search-artists', { opts, providerId, query });
+    ipcRenderer.invoke('discovery-search-artists', { context, opts, providerId, query });
 
 const getArtistAlbums = (
     providerId: MetadataProviderId,
     artistId: string,
+    context?: DiscoveryContext,
 ): Promise<DiscoveryAlbum[]> =>
-    ipcRenderer.invoke('discovery-artist-albums', { artistId, providerId });
+    ipcRenderer.invoke('discovery-artist-albums', { artistId, context, providerId });
 
 const getAlbumTracks = (
     providerId: MetadataProviderId,
     albumId: string,
+    context?: DiscoveryContext,
 ): Promise<DiscoveryTrack[]> =>
-    ipcRenderer.invoke('discovery-album-tracks', { albumId, providerId });
+    ipcRenderer.invoke('discovery-album-tracks', { albumId, context, providerId });
 
-const getFeeds = (providerId: MetadataProviderId): Promise<DiscoveryFeed[]> =>
-    ipcRenderer.invoke('discovery-feeds', { providerId });
+const getFeeds = (
+    providerId: MetadataProviderId,
+    context?: DiscoveryContext,
+): Promise<DiscoveryFeed[]> => ipcRenderer.invoke('discovery-feeds', { context, providerId });
+
+const getRecommendations = (
+    providerId: MetadataProviderId,
+    context?: DiscoveryContext,
+): Promise<DiscoveryAlbum[]> =>
+    ipcRenderer.invoke('discovery-recommendations', { context, providerId });
 
 const getPreview = (request: PreviewRequest): Promise<null | PreviewSource> =>
     ipcRenderer.invoke('discovery-resolve-preview', { request });
@@ -82,6 +95,7 @@ export const discovery = {
     getArtistAlbums,
     getFeeds,
     getPreview,
+    getRecommendations,
     searchAlbums,
     searchArtists,
 };

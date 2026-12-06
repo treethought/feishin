@@ -39,7 +39,7 @@ const PROVIDER_LABELS: Record<MetadataProviderId, string> = {
 const PROVIDER_IDS = Object.keys(METADATA_PROVIDER_CAPABILITIES) as MetadataProviderId[];
 
 const SEARCH_PROVIDER_IDS = PROVIDER_IDS.filter(
-    (providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].search,
+    (providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].catalog,
 );
 
 const FEED_PROVIDER_ID: MetadataProviderId =
@@ -56,7 +56,7 @@ const DiscoveryPage = () => {
 
     const searchProviderId =
         providerOverride ??
-        (METADATA_PROVIDER_CAPABILITIES[metadataProvider].search
+        (METADATA_PROVIDER_CAPABILITIES[metadataProvider].catalog
             ? metadataProvider
             : SEARCH_PROVIDER_IDS[0]);
 

@@ -6,6 +6,7 @@ import { resolvePreview } from './preview';
 import { createSlskdBackend } from './slskd';
 
 import {
+    DiscoveryContext,
     DownloadBackendConfig,
     DownloadCandidate,
     DownloadQuery,
@@ -48,32 +49,62 @@ const backendFor = (config: DownloadBackendConfig) => {
     return createSlskdBackend(config);
 };
 
+/**
+ * Every provider handler forwards `context` so a provider can answer personal
+ * requests; providers without a per-user capability ignore it.
+ */
 ipcMain.handle(
     'discovery-search-albums',
-    (_event, args: { opts?: SearchOpts; providerId: MetadataProviderId; query: string }) =>
-        providerFor(args.providerId).searchAlbums(args.query, args.opts),
+    (
+        _event,
+        args: {
+            context?: DiscoveryContext;
+            opts?: SearchOpts;
+            providerId: MetadataProviderId;
+            query: string;
+        },
+    ) => providerFor(args.providerId).searchAlbums(args.query, args.opts, args.context),
 );
 
 ipcMain.handle(
     'discovery-search-artists',
-    (_event, args: { opts?: SearchOpts; providerId: MetadataProviderId; query: string }) =>
-        providerFor(args.providerId).searchArtists(args.query, args.opts),
+    (
+        _event,
+        args: {
+            context?: DiscoveryContext;
+            opts?: SearchOpts;
+            providerId: MetadataProviderId;
+            query: string;
+        },
+    ) => providerFor(args.providerId).searchArtists(args.query, args.opts, args.context),
 );
 
 ipcMain.handle(
     'discovery-artist-albums',
-    (_event, args: { artistId: string; providerId: MetadataProviderId }) =>
-        providerFor(args.providerId).getArtistAlbums(args.artistId),
+    (
+        _event,
+        args: { artistId: string; context?: DiscoveryContext; providerId: MetadataProviderId },
+    ) => providerFor(args.providerId).getArtistAlbums(args.artistId, args.context),
 );
 
 ipcMain.handle(
     'discovery-album-tracks',
-    (_event, args: { albumId: string; providerId: MetadataProviderId }) =>
-        providerFor(args.providerId).getAlbumTracks(args.albumId),
+    (
+        _event,
+        args: { albumId: string; context?: DiscoveryContext; providerId: MetadataProviderId },
+    ) => providerFor(args.providerId).getAlbumTracks(args.albumId, args.context),
 );
 
-ipcMain.handle('discovery-feeds', (_event, args: { providerId: MetadataProviderId }) =>
-    providerFor(args.providerId).getFeeds(),
+ipcMain.handle(
+    'discovery-feeds',
+    (_event, args: { context?: DiscoveryContext; providerId: MetadataProviderId }) =>
+        providerFor(args.providerId).getFeeds(args.context),
+);
+
+ipcMain.handle(
+    'discovery-recommendations',
+    (_event, args: { context?: DiscoveryContext; providerId: MetadataProviderId }) =>
+        providerFor(args.providerId).getRecommendations(args.context),
 );
 
 ipcMain.handle(

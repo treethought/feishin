@@ -4,6 +4,7 @@ import log from '/@/main/logger';
 import {
     DiscoveryAlbum,
     DiscoveryArtist,
+    DiscoveryContext,
     DiscoveryFeed,
     DiscoveryTrack,
     MetadataProvider,
@@ -26,6 +27,13 @@ const FRESH_RELEASES_DAYS = 7;
 
 const POPULAR_RELEASE_GROUP_COUNT = 25;
 
+const FOR_YOU_FEED_ID = 'for-you';
+
+const FOR_YOU_FEED_TITLE = 'For you';
+
+/** One batch call can resolve every recording, so this bounds the batch size. */
+const RECOMMENDATION_LIMIT = 20;
+
 /**
  * ListenBrainz documents the envelope (`payload`) but not the key that holds the
  * array for every endpoint, so both known spellings are accepted.
@@ -34,6 +42,31 @@ const ITEM_LIST_KEYS = ['release_groups', 'releases'];
 
 type ListenBrainzPayload = {
     payload?: unknown;
+};
+
+type ListenBrainzRecommendation = {
+    payload?: {
+        mbids?: ListenBrainzRecommendedRecording[];
+    };
+};
+
+type ListenBrainzRecommendedRecording = {
+    recording_mbid?: string;
+};
+
+/**
+ * `/metadata/recording/` answers with an object keyed by recording mbid, and
+ * only carries the release fields when `inc=artist+release` was requested.
+ */
+type ListenBrainzRecordingMetadata = {
+    artist?: { name?: string };
+    release?: {
+        album_artist_name?: null | string;
+        caa_release_mbid?: null | string;
+        name?: string;
+        release_group_mbid?: string;
+        year?: null | number;
+    };
 };
 
 type ListenBrainzReleaseItem = {
@@ -121,7 +154,98 @@ const toAlbums = (payload: unknown): DiscoveryAlbum[] =>
         return album ? [album] : [];
     });
 
-const getFeeds = async (): Promise<DiscoveryFeed[]> => {
+const toRecommendedAlbum = (record: ListenBrainzRecordingMetadata): DiscoveryAlbum | null => {
+    const release = record.release;
+    const id = release?.release_group_mbid;
+
+    // A tracklist lookup keys off the release group, so a record without one
+    // cannot become a selectable album card.
+    if (!id) {
+        return null;
+    }
+
+    const coverUrl = release?.caa_release_mbid
+        ? `${COVER_ART_RELEASE_BASE}${release.caa_release_mbid}/front-250`
+        : `${COVER_ART_BASE}${id}/front-250`;
+
+    return {
+        artist: release?.album_artist_name ?? record.artist?.name ?? '',
+        artistId: null,
+        coverUrl,
+        id,
+        // The metadata endpoint does not carry a release-group primary type.
+        primaryType: null,
+        providerId: 'listenbrainz',
+        sourceUrl: `${RELEASE_GROUP_PAGE_BASE}${id}`,
+        title: release?.name ?? '',
+        year: typeof release?.year === 'number' ? String(release.year) : null,
+    };
+};
+
+const toRecommendedAlbums = (
+    metadata: Record<string, ListenBrainzRecordingMetadata>,
+): DiscoveryAlbum[] => {
+    const seen = new Set<string>();
+    const albums: DiscoveryAlbum[] = [];
+
+    for (const record of Object.values(metadata ?? {})) {
+        const album = toRecommendedAlbum(record);
+
+        // Two recommended recordings from one album must not make two cards.
+        if (!album || seen.has(album.id)) {
+            continue;
+        }
+
+        seen.add(album.id);
+        albums.push(album);
+    }
+
+    return albums;
+};
+
+const toRecommendationMbids = (payload?: ListenBrainzRecommendation['payload']): string[] =>
+    (payload?.mbids ?? [])
+        .flatMap((entry) => (entry.recording_mbid ? [entry.recording_mbid] : []))
+        .slice(0, RECOMMENDATION_LIMIT);
+
+/**
+ * Per-user recommendations, resolved in two requests: the collaborative-filtered
+ * recording list, then one metadata call for all of those recordings at once.
+ */
+const getRecommendations = async (context?: DiscoveryContext): Promise<DiscoveryAlbum[]> => {
+    const username = context?.credentials?.listenbrainzUsername;
+
+    // No username is a normal state, not a failure: nothing personal to fetch.
+    if (!username) {
+        return [];
+    }
+
+    try {
+        const recommendations = await requestJson<ListenBrainzRecommendation>(
+            `${BASE_URL}cf/recommendation/user/${encodeURIComponent(username)}/recording`,
+        );
+
+        const recordingMbids = toRecommendationMbids(recommendations?.payload);
+
+        if (!recordingMbids.length) {
+            return [];
+        }
+
+        const metadata = await requestJson<Record<string, ListenBrainzRecordingMetadata>>(
+            `${BASE_URL}metadata/recording/?recording_mbids=${recordingMbids.join(',')}&inc=artist+release`,
+        );
+
+        return toRecommendedAlbums(metadata);
+    } catch (error) {
+        // A 401/403/404 here means the profile is not public, or the user has no
+        // listening history yet. Both are expected and must degrade quietly.
+        log.error('ListenBrainz recommendations failed', { error: String(error) });
+
+        return [];
+    }
+};
+
+const getFeeds = async (context?: DiscoveryContext): Promise<DiscoveryFeed[]> => {
     try {
         const freshReleases = await requestJson<ListenBrainzPayload>(
             `${BASE_URL}explore/fresh-releases/?days=${FRESH_RELEASES_DAYS}`,
@@ -131,7 +255,9 @@ const getFeeds = async (): Promise<DiscoveryFeed[]> => {
             `${BASE_URL}stats/sitewide/release-groups?range=week&count=${POPULAR_RELEASE_GROUP_COUNT}&offset=0`,
         );
 
-        return [
+        const recommendations = await getRecommendations(context);
+
+        const feeds: DiscoveryFeed[] = [
             {
                 id: 'fresh-releases',
                 items: toAlbums(freshReleases?.payload),
@@ -143,30 +269,36 @@ const getFeeds = async (): Promise<DiscoveryFeed[]> => {
                 title: 'Popular release groups',
             },
         ];
+
+        // A user without history, or a private profile, yields no recommendations.
+        // Dropping only this feed keeps the sitewide ones on screen.
+        if (recommendations.length) {
+            feeds.unshift({
+                id: FOR_YOU_FEED_ID,
+                items: recommendations,
+                title: FOR_YOU_FEED_TITLE,
+            });
+        }
+
+        return feeds;
     } catch (error) {
         log.error('ListenBrainz feeds failed', { error: String(error) });
         throw error;
     }
 };
 
-const getArtistAlbums = async (artistId: string): Promise<DiscoveryAlbum[]> => {
-    try {
-        const response = await requestJson<ListenBrainzPayload>(
-            `${BASE_URL}popularity/top-release-groups-for-artist/${encodeURIComponent(artistId)}`,
-        );
+/**
+ * ListenBrainz exposes no anonymous catalog endpoint: its popularity API now
+ * requires an auth token and is not a catalog anyway. Artist releases are
+ * resolved by the catalog provider (MusicBrainz), so this returns nothing.
+ */
+const getArtistAlbums = async (): Promise<DiscoveryAlbum[]> => [];
 
-        return toAlbums(response.payload);
-    } catch (error) {
-        log.error('ListenBrainz artist albums failed', { error: String(error) });
-        throw error;
-    }
-};
-
-// ListenBrainz has no catalog, so search and tracklist lookups are not answered here.
 export const listenbrainzProvider: MetadataProvider = {
     getAlbumTracks: async (): Promise<DiscoveryTrack[]> => [],
     getArtistAlbums,
     getFeeds,
+    getRecommendations,
     id: 'listenbrainz',
     searchAlbums: async (): Promise<DiscoveryAlbum[]> => [],
     searchArtists: async (): Promise<DiscoveryArtist[]> => [],

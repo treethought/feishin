@@ -8,13 +8,17 @@
 
 /**
  * Providers differ in what they can answer: MusicBrainz has a catalog and can
- * resolve a tracklist, ListenBrainz has discovery feeds. The UI reads this table
- * instead of guessing, so a provider that cannot search is never offered as a
- * search source.
+ * resolve a tracklist, ListenBrainz has discovery feeds and per-user
+ * recommendations. The UI reads this table instead of guessing, so a provider is
+ * never asked for data it cannot produce.
  */
 export type MetadataProviderCapabilities = {
+    /** Can answer searchAlbums / searchArtists / getAlbumTracks. */
+    catalog: boolean;
+    /** Sitewide discovery feeds, no user involved. */
     feeds: boolean;
-    search: boolean;
+    /** Per-user recommendations, given a username. */
+    personal: boolean;
 };
 
 export type MetadataProviderId = 'listenbrainz' | 'musicbrainz';
@@ -23,8 +27,8 @@ export const METADATA_PROVIDER_CAPABILITIES: Record<
     MetadataProviderId,
     MetadataProviderCapabilities
 > = {
-    listenbrainz: { feeds: true, search: false },
-    musicbrainz: { feeds: false, search: true },
+    listenbrainz: { catalog: false, feeds: true, personal: true },
+    musicbrainz: { catalog: true, feeds: false, personal: false },
 };
 
 /**
@@ -54,6 +58,21 @@ export type DiscoveryArtist = {
     name: string;
     providerId: MetadataProviderId;
     type: null | string;
+};
+
+/**
+ * Identity a provider needs to answer a personal request. Only usernames are
+ * optional here on purpose, except the Last.fm key which stays main-process only
+ * and must never be used as a cache key.
+ */
+export type DiscoveryContext = {
+    credentials?: DiscoveryCredentials;
+};
+
+export type DiscoveryCredentials = {
+    lastfmApiKey?: string;
+    lastfmUsername?: string;
+    listenbrainzUsername?: string;
 };
 
 export type DiscoveryFeed = {
@@ -145,15 +164,26 @@ export type EnqueueResult = {
 /**
  * A provider implements discovery reads. `getAlbumTracks` may only be called on
  * a provider that returns a full tracklist; providers without one return an
- * empty array rather than inventing data.
+ * empty array rather than inventing data. `getRecommendations` returns nothing
+ * for providers with no per-user data, which the capability table marks as
+ * `personal: false`.
  */
 export type MetadataProvider = {
-    getAlbumTracks: (albumId: string) => Promise<DiscoveryTrack[]>;
-    getArtistAlbums: (artistId: string) => Promise<DiscoveryAlbum[]>;
-    getFeeds: () => Promise<DiscoveryFeed[]>;
+    getAlbumTracks: (albumId: string, context?: DiscoveryContext) => Promise<DiscoveryTrack[]>;
+    getArtistAlbums: (artistId: string, context?: DiscoveryContext) => Promise<DiscoveryAlbum[]>;
+    getFeeds: (context?: DiscoveryContext) => Promise<DiscoveryFeed[]>;
+    getRecommendations: (context?: DiscoveryContext) => Promise<DiscoveryAlbum[]>;
     id: MetadataProviderId;
-    searchAlbums: (query: string, opts?: SearchOpts) => Promise<DiscoveryAlbum[]>;
-    searchArtists: (query: string, opts?: SearchOpts) => Promise<DiscoveryArtist[]>;
+    searchAlbums: (
+        query: string,
+        opts?: SearchOpts,
+        context?: DiscoveryContext,
+    ) => Promise<DiscoveryAlbum[]>;
+    searchArtists: (
+        query: string,
+        opts?: SearchOpts,
+        context?: DiscoveryContext,
+    ) => Promise<DiscoveryArtist[]>;
 };
 
 /**

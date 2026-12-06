@@ -22,7 +22,7 @@ const PROVIDER_LABELS: Record<MetadataProviderId, string> = {
 
 const SEARCH_PROVIDER_IDS = (
     Object.keys(METADATA_PROVIDER_CAPABILITIES) as MetadataProviderId[]
-).filter((providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].search);
+).filter((providerId) => METADATA_PROVIDER_CAPABILITIES[providerId].catalog);
 
 export const DiscoverySettings = memo(() => {
     const { t } = useTranslation();

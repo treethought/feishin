@@ -2,9 +2,11 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { discoveryKeys } from '/@/renderer/features/discovery/api/query-keys';
 import {
+    DiscoveryContext,
     DownloadBackendConfig,
     DownloadTask,
     METADATA_PROVIDER_CAPABILITIES,
+    MetadataProviderCapabilities,
     MetadataProviderId,
 } from '/@/shared/types/discovery-types';
 
@@ -28,27 +30,30 @@ export const getDiscoveryBridge = () => {
     return discovery;
 };
 
-const hasCapability = (providerId: MetadataProviderId, capability: 'feeds' | 'search') =>
-    METADATA_PROVIDER_CAPABILITIES[providerId][capability];
+const hasCapability = (
+    providerId: MetadataProviderId,
+    capability: keyof MetadataProviderCapabilities,
+) => METADATA_PROVIDER_CAPABILITIES[providerId][capability];
 
 const isBackendConfigured = (config: DownloadBackendConfig) =>
     Boolean(config.baseUrl && config.apiKey);
 
 export const discoveryQueries = {
-    albumTracks: (providerId: MetadataProviderId, albumId: string) =>
+    albumTracks: (providerId: MetadataProviderId, albumId: string, context?: DiscoveryContext) =>
         queryOptions({
-            queryFn: () => getDiscoveryBridge().getAlbumTracks(providerId, albumId),
+            queryFn: () => getDiscoveryBridge().getAlbumTracks(providerId, albumId, context),
             queryKey: discoveryKeys.albumTracks(providerId, albumId),
         }),
-    artistAlbums: (providerId: MetadataProviderId, artistId: string) =>
+    artistAlbums: (providerId: MetadataProviderId, artistId: string, context?: DiscoveryContext) =>
         queryOptions({
-            queryFn: () => getDiscoveryBridge().getArtistAlbums(providerId, artistId),
+            queryFn: () => getDiscoveryBridge().getArtistAlbums(providerId, artistId, context),
             queryKey: discoveryKeys.artistAlbums(providerId, artistId),
         }),
-    artistSearch: (providerId: MetadataProviderId, query: string) =>
+    artistSearch: (providerId: MetadataProviderId, query: string, context?: DiscoveryContext) =>
         queryOptions({
-            enabled: hasCapability(providerId, 'search') && query.trim().length > 0,
-            queryFn: () => getDiscoveryBridge().searchArtists(providerId, query),
+            enabled: hasCapability(providerId, 'catalog') && query.trim().length > 0,
+            queryFn: () =>
+                getDiscoveryBridge().searchArtists(providerId, query, undefined, context),
             queryKey: discoveryKeys.artistSearch(providerId, query),
         }),
     downloadQueue: (config: DownloadBackendConfig) =>
@@ -67,22 +72,33 @@ export const discoveryQueries = {
                 return isBusy ? POLL_INTERVAL_MS : false;
             },
         }),
-    feeds: (providerId: MetadataProviderId) =>
+    feeds: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         queryOptions({
             enabled: hasCapability(providerId, 'feeds'),
-            queryFn: () => getDiscoveryBridge().getFeeds(providerId),
+            queryFn: () => getDiscoveryBridge().getFeeds(providerId, context),
             queryKey: discoveryKeys.feeds(providerId),
         }),
-    searchAlbums: (providerId: MetadataProviderId, query: string) =>
+    recommendations: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         queryOptions({
-            enabled: hasCapability(providerId, 'search') && query.trim().length > 0,
-            queryFn: () => getDiscoveryBridge().searchAlbums(providerId, query),
+            // Without a username there is nothing personal to fetch, and a
+            // provider without the capability is never asked.
+            enabled:
+                hasCapability(providerId, 'personal') &&
+                Boolean(context?.credentials?.listenbrainzUsername),
+            queryFn: () => getDiscoveryBridge().getRecommendations(providerId, context),
+            queryKey: discoveryKeys.recommendations(providerId, context),
+        }),
+    searchAlbums: (providerId: MetadataProviderId, query: string, context?: DiscoveryContext) =>
+        queryOptions({
+            enabled: hasCapability(providerId, 'catalog') && query.trim().length > 0,
+            queryFn: () => getDiscoveryBridge().searchAlbums(providerId, query, undefined, context),
             queryKey: discoveryKeys.albumSearch(providerId, query),
         }),
-    searchArtists: (providerId: MetadataProviderId, query: string) =>
+    searchArtists: (providerId: MetadataProviderId, query: string, context?: DiscoveryContext) =>
         queryOptions({
-            enabled: hasCapability(providerId, 'search') && query.trim().length > 0,
-            queryFn: () => getDiscoveryBridge().searchArtists(providerId, query),
+            enabled: hasCapability(providerId, 'catalog') && query.trim().length > 0,
+            queryFn: () =>
+                getDiscoveryBridge().searchArtists(providerId, query, undefined, context),
             queryKey: discoveryKeys.artistSearch(providerId, query),
         }),
 };
