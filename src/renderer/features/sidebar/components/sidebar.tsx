@@ -32,6 +32,7 @@ import {
 } from '/@/renderer/store';
 import {
     SidebarItemType,
+    useDiscoveryEnabled,
     useSidebarImageEnabled,
     useSidebarItems,
     useSidebarPlaylistList,
@@ -90,6 +91,7 @@ export const Sidebar = () => {
     );
 
     const sidebarItems = useSidebarItems();
+    const discoveryEnabled = useDiscoveryEnabled();
     const { windowBarStyle } = useWindowSettings();
     const sidebarImageEnabled = useSidebarImageEnabled();
     const sidebarImageShown = useAppStore((state) => state.sidebar.image);
@@ -100,6 +102,9 @@ export const Sidebar = () => {
 
         const items = sidebarItems
             .filter((item) => !item.disabled)
+            // Turning the feature off should remove the entry, not leave a route
+            // that only renders a "disabled" notice.
+            .filter((item) => discoveryEnabled || item.id !== 'Discovery')
             .map((item) => ({
                 ...item,
                 label:
@@ -108,7 +113,7 @@ export const Sidebar = () => {
             }));
 
         return items;
-    }, [sidebarItems, translatedSidebarItemMap]);
+    }, [discoveryEnabled, sidebarItems, translatedSidebarItemMap]);
 
     /* Library accordion: only items with a route (exclude Collections section) */
     const libraryItemsWithRoute = useMemo(
