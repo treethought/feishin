@@ -13,6 +13,13 @@ const BASE_URL = 'https://api.listenbrainz.org/1/';
 
 const COVER_ART_BASE = 'https://coverartarchive.org/release-group/';
 
+/**
+ * `caa_release_mbid` identifies a *release*, not a release group, so it must be
+ * looked up under /release/. Using the release-group path with a release id
+ * returns 404 for every item.
+ */
+const COVER_ART_RELEASE_BASE = 'https://coverartarchive.org/release/';
+
 const RELEASE_GROUP_PAGE_BASE = 'https://musicbrainz.org/release-group/';
 
 const FRESH_RELEASES_DAYS = 7;
@@ -62,12 +69,16 @@ const toAlbum = (item: ListenBrainzReleaseItem): DiscoveryAlbum | null => {
         return null;
     }
 
-    const coverMbid = item.caa_release_mbid ?? id;
+    // Prefer the release that ListenBrainz says has art, but resolve it under
+    // /release/; otherwise fall back to the release group.
+    const coverUrl = item.caa_release_mbid
+        ? `${COVER_ART_RELEASE_BASE}${item.caa_release_mbid}/front-250`
+        : `${COVER_ART_BASE}${id}/front-250`;
 
     return {
         artist: item.artist?.name ?? item.artist_credit_name ?? item.artist_name ?? '',
         artistId: item.artist_mbids?.[0] ?? null,
-        coverUrl: `${COVER_ART_BASE}${coverMbid}/front-250`,
+        coverUrl,
         id,
         primaryType: item.release_group_primary_type ?? null,
         providerId: 'listenbrainz',
