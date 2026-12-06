@@ -61,7 +61,7 @@ const MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const SYNTHETIC_ID_SEPARATOR = '::';
 
 type LastfmAlbum = {
-    artist?: string;
+    artist?: string | { name?: string };
     image?: LastfmImage[];
     mbid?: string;
     name?: string;
@@ -172,7 +172,13 @@ const toAlbumId = (mbid: string | undefined, artist: string, title: string): str
 
 const toAlbum = (item: LastfmAlbum): DiscoveryAlbum | null => {
     const title = item.name?.trim();
-    const artist = item.artist?.trim() ?? '';
+    // album.search returns artist as a bare string, but artist.getTopAlbums,
+    // user.getTopAlbums and tag.getTopAlbums return { name, mbid, url }. A
+    // wrong assumption here does not fail loudly: it throws inside the mapper,
+    // which the callers turn into empty results.
+    const artistValue = item.artist as string | undefined | { name?: string };
+    const artist =
+        typeof artistValue === 'string' ? artistValue.trim() : (artistValue?.name?.trim() ?? '');
 
     if (!title) {
         return null;
