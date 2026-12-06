@@ -469,11 +469,22 @@ export const createSlskdBackend = (config: DownloadBackendConfig): DownloadBacke
                     .map((failure) => failure?.filename)
                     .filter((filename): filename is string => Boolean(filename));
 
+                const enqueued = Math.max(0, files.length - failed.length);
+
+                if (enqueued > 0) {
+                    // The backend retains a search until it is deleted and the
+                    // transfers are already queued at this point, so clean up here
+                    // rather than leaving one search behind per download.
+                    await cancelSearch(candidate.searchId).catch((error) => {
+                        log.warn('slskd search cleanup failed', { error: String(error) });
+                    });
+                }
+
                 // The batch endpoint does not report the transfer id it created for
                 // each file, so no ids are returned here; `getQueue` reports the real
                 // ids once slskd has created the transfers.
                 return {
-                    enqueued: Math.max(0, files.length - failed.length),
+                    enqueued,
                     failed,
                     taskIds: [],
                 };
