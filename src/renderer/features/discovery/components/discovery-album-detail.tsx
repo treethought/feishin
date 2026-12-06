@@ -53,7 +53,18 @@ const formatPosition = (track: DiscoveryTrack) =>
     track.discNumber > 1 ? `${track.discNumber}-${track.position}` : String(track.position);
 
 const previewQueryKey = (request: PreviewRequest) =>
-    ['discovery', 'preview', request.artist, request.title, request.durationMs ?? 0] as const;
+    [
+        'discovery',
+        'preview',
+        // Provider and album both change which clip wins, so they belong in the
+        // key. Without provider the Deezer retry would hit the cached iTunes
+        // result and never actually retry.
+        request.provider ?? 'any',
+        request.artist,
+        request.title,
+        request.album ?? '',
+        request.durationMs ?? 0,
+    ] as const;
 
 interface DiscoveryAlbumDetailProps {
     album: DiscoveryAlbum;
@@ -115,6 +126,13 @@ export const DiscoveryAlbumDetail = ({ album, onClose }: DiscoveryAlbumDetailPro
 
             latestRequestRef.current += 1;
             const requestId = latestRequestRef.current;
+
+            // Stop whatever is playing before the lookup starts, so switching rows
+            // does not leave the previous clip running for the length of a network
+            // round trip (or indefinitely when nothing resolves).
+            resetAudio(audio);
+            lastPreviewRef.current = null;
+            setPlayingTrackId(null);
 
             let source: null | PreviewSource = null;
 
@@ -196,6 +214,11 @@ export const DiscoveryAlbumDetail = ({ album, onClose }: DiscoveryAlbumDetailPro
         const audio = audioRef.current;
 
         return () => {
+            // Abandon any in-flight resolve too: the captured element is detached,
+            // but a detached audio element can still be started.
+            latestRequestRef.current += 1;
+            lastPreviewRef.current = null;
+
             if (audio) {
                 resetAudio(audio);
             }
