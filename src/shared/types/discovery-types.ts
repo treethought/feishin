@@ -27,6 +27,13 @@ export const METADATA_PROVIDER_CAPABILITIES: Record<
     musicbrainz: { feeds: false, search: true },
 };
 
+/**
+ * Tracklists are resolved against the catalog provider. Feed items come from
+ * ListenBrainz but still carry MusicBrainz release-group ids, so the album's own
+ * provider must not be used to look one up.
+ */
+export const TRACKLIST_PROVIDER_ID: MetadataProviderId = 'musicbrainz';
+
 export type DiscoveryAlbum = {
     artist: string;
     artistId: null | string;

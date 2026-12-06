@@ -15,7 +15,11 @@ import { Skeleton } from '/@/shared/components/skeleton/skeleton';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextTitle } from '/@/shared/components/text-title/text-title';
 import { Text } from '/@/shared/components/text/text';
-import { DiscoveryAlbum, DiscoveryTrack } from '/@/shared/types/discovery-types';
+import {
+    DiscoveryAlbum,
+    DiscoveryTrack,
+    TRACKLIST_PROVIDER_ID,
+} from '/@/shared/types/discovery-types';
 
 const TRACK_PLACEHOLDER_COUNT = 5;
 
@@ -41,7 +45,7 @@ interface DiscoveryAlbumDetailProps {
 
 export const DiscoveryAlbumDetail = ({ album, onClose }: DiscoveryAlbumDetailProps) => {
     const { t } = useTranslation();
-    const trackQuery = useQuery(discoveryQueries.albumTracks(album.providerId, album.id));
+    const trackQuery = useQuery(discoveryQueries.albumTracks(TRACKLIST_PROVIDER_ID, album.id));
 
     const renderTracks = () => {
         if (trackQuery.isPending) {

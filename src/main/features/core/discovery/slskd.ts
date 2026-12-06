@@ -234,8 +234,13 @@ export const mapSearchResponses = (
             const matchedIndex =
                 normalizedTitles.length === 0
                     ? -1
-                    : normalizedTitles.findIndex((title) =>
-                          matchesTitle(normalizedFilename, title),
+                    : normalizedTitles.findIndex(
+                          (title, index) =>
+                              // One file serves one track: skip titles already
+                              // matched, or duplicate titles all collapse onto the
+                              // first index and the match count undercounts.
+                              !matchedTitleIndexes.has(index) &&
+                              matchesTitle(normalizedFilename, title),
                       );
 
             if (normalizedTitles.length > 0 && matchedIndex === -1) {

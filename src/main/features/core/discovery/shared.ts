@@ -64,6 +64,10 @@ const fetchOnce = async <T>(url: string, options: RequestOptions, attempt: numbe
         // only correct response. Callers surface the second failure.
         if (attempt === 0 && (status === 429 || status === 503)) {
             await delay(RETRY_DELAY_MS);
+            // The retry starts a new request, so restart the interval here too.
+            // Otherwise the next queued request sees a stale timestamp and can
+            // fire immediately after the retry, breaking the one-per-second rule.
+            lastRequestStartedAt = Date.now();
             return fetchOnce<T>(url, options, attempt + 1);
         }
 

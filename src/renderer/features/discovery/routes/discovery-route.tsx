@@ -160,6 +160,9 @@ const DiscoveryPage = () => {
                     {selectedAlbum && (
                         <DiscoveryAlbumDetail
                             album={selectedAlbum}
+                            // Remount on album change: the download panel keeps
+                            // search results and peer selection in local state.
+                            key={`${selectedAlbum.providerId}-${selectedAlbum.id}`}
                             onClose={() => setSelectedAlbum(null)}
                         />
                     )}
