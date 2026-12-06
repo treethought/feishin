@@ -156,6 +156,28 @@ export type MetadataProvider = {
     searchArtists: (query: string, opts?: SearchOpts) => Promise<DiscoveryArtist[]>;
 };
 
+/**
+ * A preview is a clip from a third-party catalog, not from the music server, so
+ * it is resolved by name rather than by a library id.
+ */
+export type PreviewRequest = {
+    album?: string;
+    artist: string;
+    durationMs?: null | number;
+    /**
+     * Restricts resolution to one source. Used when playback of a resolved clip
+     * fails, so the caller can retry the other source instead of giving up.
+     */
+    provider?: 'deezer' | 'itunes';
+    title: string;
+};
+
+export type PreviewSource = {
+    provider: 'deezer' | 'itunes';
+    /** Direct audio URL, playable in an <audio> element. */
+    url: string;
+};
+
 export type SearchOpts = {
     limit?: number;
 };

@@ -505,6 +505,10 @@
             "noResults": "No releases found",
             "noSourcesFound": "No sources found",
             "percent": "{{percent}}%",
+            "previewPlay": "Play a 30 second preview",
+            "previewResolving": "Finding a preview",
+            "previewStop": "Stop the preview",
+            "previewUnavailable": "No preview was found for this track",
             "provider": {
                 "listenbrainz": "ListenBrainz",
                 "musicbrainz": "MusicBrainz"

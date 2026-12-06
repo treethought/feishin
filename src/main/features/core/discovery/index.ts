@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 
 import { listenbrainzProvider } from './listenbrainz';
 import { musicbrainzProvider } from './musicbrainz';
+import { resolvePreview } from './preview';
 import { createSlskdBackend } from './slskd';
 
 import {
@@ -12,6 +13,8 @@ import {
     EnqueueResult,
     MetadataProvider,
     MetadataProviderId,
+    PreviewRequest,
+    PreviewSource,
     SearchOpts,
 } from '/@/shared/types/discovery-types';
 
@@ -71,6 +74,12 @@ ipcMain.handle(
 
 ipcMain.handle('discovery-feeds', (_event, args: { providerId: MetadataProviderId }) =>
     providerFor(args.providerId).getFeeds(),
+);
+
+ipcMain.handle(
+    'discovery-resolve-preview',
+    (_event, args: { request: PreviewRequest }): Promise<null | PreviewSource> =>
+        resolvePreview(args.request),
 );
 
 ipcMain.handle(

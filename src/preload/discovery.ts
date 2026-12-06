@@ -11,6 +11,8 @@ import {
     DownloadTask,
     EnqueueResult,
     MetadataProviderId,
+    PreviewRequest,
+    PreviewSource,
     SearchOpts,
 } from '/@/shared/types/discovery-types';
 
@@ -42,6 +44,9 @@ const getAlbumTracks = (
 
 const getFeeds = (providerId: MetadataProviderId): Promise<DiscoveryFeed[]> =>
     ipcRenderer.invoke('discovery-feeds', { providerId });
+
+const getPreview = (request: PreviewRequest): Promise<null | PreviewSource> =>
+    ipcRenderer.invoke('discovery-resolve-preview', { request });
 
 const backendSearch = (
     config: DownloadBackendConfig,
@@ -76,6 +81,7 @@ export const discovery = {
     getAlbumTracks,
     getArtistAlbums,
     getFeeds,
+    getPreview,
     searchAlbums,
     searchArtists,
 };

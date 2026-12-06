@@ -1,10 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './discovery-album-detail.module.css';
 
-import { discoveryQueries } from '/@/renderer/features/discovery/api/discovery-api';
+import {
+    discoveryQueries,
+    getDiscoveryBridge,
+} from '/@/renderer/features/discovery/api/discovery-api';
 import { DiscoveryDownloadPanel } from '/@/renderer/features/discovery/components/discovery-download-panel';
+import { DiscoveryPreviewButton } from '/@/renderer/features/discovery/components/discovery-preview-button';
+import { logger } from '/@/renderer/utils/logger';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Divider } from '/@/shared/components/divider/divider';
@@ -18,10 +24,18 @@ import { Text } from '/@/shared/components/text/text';
 import {
     DiscoveryAlbum,
     DiscoveryTrack,
+    PreviewRequest,
+    PreviewSource,
     TRACKLIST_PROVIDER_ID,
 } from '/@/shared/types/discovery-types';
 
 const TRACK_PLACEHOLDER_COUNT = 5;
+
+/**
+ * Clip URLs are signed by the provider and can expire, so a cached preview is
+ * reused for a day rather than forever.
+ */
+const PREVIEW_STALE_TIME_MS = 24 * 60 * 60 * 1000;
 
 const formatDuration = (durationMs: null | number) => {
     if (!durationMs) {
@@ -38,6 +52,9 @@ const formatDuration = (durationMs: null | number) => {
 const formatPosition = (track: DiscoveryTrack) =>
     track.discNumber > 1 ? `${track.discNumber}-${track.position}` : String(track.position);
 
+const previewQueryKey = (request: PreviewRequest) =>
+    ['discovery', 'preview', request.artist, request.title, request.durationMs ?? 0] as const;
+
 interface DiscoveryAlbumDetailProps {
     album: DiscoveryAlbum;
     onClose: () => void;
@@ -45,7 +62,145 @@ interface DiscoveryAlbumDetailProps {
 
 export const DiscoveryAlbumDetail = ({ album, onClose }: DiscoveryAlbumDetailProps) => {
     const { t } = useTranslation();
+    const queryClient = useQueryClient();
     const trackQuery = useQuery(discoveryQueries.albumTracks(TRACKLIST_PROVIDER_ID, album.id));
+
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const latestRequestRef = useRef(0);
+    // Remembers what produced the clip currently loaded, so a decode failure can
+    // fall back to the other preview source exactly once.
+    const lastPreviewRef = useRef<null | {
+        fellBack: boolean;
+        provider: 'deezer' | 'itunes';
+        request: PreviewRequest;
+        trackId: string;
+    }>(null);
+
+    const [playingTrackId, setPlayingTrackId] = useState<null | string>(null);
+    const [unavailableTrackIds, setUnavailableTrackIds] = useState<string[]>([]);
+
+    const resetAudio = useCallback((audio: HTMLAudioElement) => {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+    }, []);
+
+    const stopPreview = useCallback(() => {
+        const audio = audioRef.current;
+
+        // Also abandons a resolve that has not returned yet, so stopping the
+        // current clip cannot be followed by a late clip starting.
+        latestRequestRef.current += 1;
+
+        if (audio) {
+            resetAudio(audio);
+        }
+
+        setPlayingTrackId(null);
+    }, [resetAudio]);
+
+    const markUnavailable = useCallback((trackId: string) => {
+        setUnavailableTrackIds((trackIds) =>
+            trackIds.includes(trackId) ? trackIds : [...trackIds, trackId],
+        );
+    }, []);
+
+    const playPreview = useCallback(
+        async (request: PreviewRequest, trackId: string, fellBack = false) => {
+            const audio = audioRef.current;
+
+            if (!audio) {
+                return;
+            }
+
+            latestRequestRef.current += 1;
+            const requestId = latestRequestRef.current;
+
+            let source: null | PreviewSource = null;
+
+            try {
+                source = await queryClient.fetchQuery({
+                    queryFn: () => getDiscoveryBridge().getPreview(request),
+                    queryKey: previewQueryKey(request),
+                    staleTime: PREVIEW_STALE_TIME_MS,
+                });
+            } catch (error) {
+                logger.warn('Preview lookup failed', { error: String(error) });
+            }
+
+            // A later click owns the element now; starting this clip would play
+            // the row the user already moved away from.
+            if (latestRequestRef.current !== requestId) {
+                return;
+            }
+
+            if (!source) {
+                markUnavailable(trackId);
+                return;
+            }
+
+            lastPreviewRef.current = {
+                fellBack,
+                provider: source.provider,
+                request,
+                trackId,
+            };
+
+            resetAudio(audio);
+            audio.src = source.url;
+
+            try {
+                await audio.play();
+                setPlayingTrackId(trackId);
+            } catch (error) {
+                logger.warn('Preview playback failed', { error: String(error) });
+                markUnavailable(trackId);
+            }
+        },
+        [markUnavailable, queryClient, resetAudio],
+    );
+
+    const handleAudioEnded = useCallback(() => {
+        setPlayingTrackId(null);
+    }, []);
+
+    const handleAudioError = useCallback(() => {
+        const audio = audioRef.current;
+        const last = lastPreviewRef.current;
+
+        // The first source may fail to decode in this build (the iTunes clip is
+        // AAC). Retry the other source once before calling the track preview-less.
+        if (last && last.provider === 'itunes' && !last.fellBack) {
+            if (audio) {
+                resetAudio(audio);
+            }
+
+            setPlayingTrackId(null);
+            lastPreviewRef.current = { ...last, fellBack: true };
+            void playPreview({ ...last.request, provider: 'deezer' }, last.trackId, true);
+            return;
+        }
+
+        if (playingTrackId) {
+            markUnavailable(playingTrackId);
+        }
+
+        if (audio) {
+            resetAudio(audio);
+        }
+
+        setPlayingTrackId(null);
+    }, [markUnavailable, playPreview, playingTrackId, resetAudio]);
+
+    useEffect(() => {
+        const audio = audioRef.current;
+
+        return () => {
+            if (audio) {
+                resetAudio(audio);
+            }
+        };
+    }, [resetAudio]);
 
     const renderTracks = () => {
         if (trackQuery.isPending) {
@@ -77,6 +232,14 @@ export const DiscoveryAlbumDetail = ({ album, onClose }: DiscoveryAlbumDetailPro
                         <Text className={styles.position} isMuted size="xs">
                             {formatPosition(track)}
                         </Text>
+                        <DiscoveryPreviewButton
+                            album={album}
+                            isPlaying={playingTrackId === track.id}
+                            isUnavailable={unavailableTrackIds.includes(track.id)}
+                            onPlay={playPreview}
+                            onStop={stopPreview}
+                            track={track}
+                        />
                         <Text className={styles['track-title']} overflow="hidden" size="sm">
                             {track.title}
                         </Text>
@@ -91,6 +254,15 @@ export const DiscoveryAlbumDetail = ({ album, onClose }: DiscoveryAlbumDetailPro
 
     return (
         <Paper className={styles.detail}>
+            {/* Previews stay out of the player: this element is private to the
+                detail view and is only driven by the track row buttons. */}
+            <audio
+                onEnded={handleAudioEnded}
+                onError={handleAudioError}
+                preload="none"
+                ref={audioRef}
+            />
+
             <Group align="flex-start" gap="lg" wrap="nowrap">
                 <div className={styles.cover}>
                     <Image src={album.coverUrl ?? undefined} />
