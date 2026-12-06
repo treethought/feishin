@@ -184,6 +184,7 @@ const settingsKeys = [
     'store_settings_lyrics',
     'store_settings_window',
     'store_settings_discord',
+    'store_settings_discovery',
     'store_settings_font',
     'store_settings_css',
     'store_settings_remote',

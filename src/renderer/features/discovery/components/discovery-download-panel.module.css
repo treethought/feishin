@@ -1,0 +1,23 @@
+.candidate {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-xs);
+    width: 100%;
+    min-width: 0;
+    padding: var(--theme-spacing-sm);
+    font: inherit;
+    color: var(--theme-colors-foreground);
+    text-align: left;
+    cursor: pointer;
+    background-color: var(--theme-colors-surface);
+    border: 1px solid transparent;
+    border-radius: var(--theme-radius-md);
+}
+
+.candidate:hover {
+    border-color: var(--theme-colors-border);
+}
+
+.candidate.selected {
+    border-color: var(--theme-colors-primary);
+}

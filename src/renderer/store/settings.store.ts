@@ -605,6 +605,13 @@ export const GeneralSettingsSchema = z.object({
     zoomFactor: z.number(),
 });
 
+const DiscoverySettingsSchema = z.object({
+    backendApiKey: z.string(),
+    backendUrl: z.string(),
+    enabled: z.boolean(),
+    metadataProvider: z.enum(['listenbrainz', 'musicbrainz']),
+});
+
 const HotkeyBindingSchema = z.object({
     allowGlobal: z.boolean(),
     hotkey: z.string(),
@@ -836,6 +843,7 @@ export const ValidationSettingsStateSchema = z.object({
     autoDJ: AutoDJSettingsSchema,
     css: CssSettingsSchema,
     discord: DiscordSettingsSchema,
+    discovery: DiscoverySettingsSchema,
     font: FontSettingsSchema,
     general: GeneralSettingsSchema,
     hotkeys: HotkeysSettingsSchema,
@@ -1019,6 +1027,7 @@ export enum SidebarItem {
     ARTISTS = 'Artists',
     ARTISTS_ALL = 'Artists-all',
     COLLECTIONS = 'Collections',
+    DISCOVERY = 'Discovery',
     FAVORITES = 'Favorites',
     FOLDERS = 'Folders',
     GENRES = 'Genres',
@@ -1179,6 +1188,12 @@ export const sidebarItems: SidebarItemType[] = [
     { disabled: false, id: 'Home', label: i18n.t('page.sidebar.home'), route: AppRoute.HOME },
     {
         disabled: false,
+        id: 'Discovery',
+        label: i18n.t('page.sidebar.discovery'),
+        route: AppRoute.DISCOVERY,
+    },
+    {
+        disabled: false,
         id: 'Favorites',
         label: i18n.t('page.sidebar.favorites'),
         route: AppRoute.FAVORITES,
@@ -1324,6 +1339,12 @@ const initialState: SettingsState = {
         showPaused: true,
         showServerImage: false,
         showStateIcon: true,
+    },
+    discovery: {
+        backendApiKey: '',
+        backendUrl: '',
+        enabled: true,
+        metadataProvider: 'musicbrainz',
     },
     font: {
         builtIn: 'Inter',
@@ -2933,10 +2954,32 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     });
                 }
 
+                if (version < 35) {
+                    if (state.discovery === undefined) {
+                        state.discovery = initialState.discovery;
+                    }
+
+                    // New sidebar entries are not inherited from defaults: the
+                    // persisted order wins, so an existing install needs the item
+                    // pushed once.
+                    const hasDiscoveryItem = state.general.sidebarItems?.some(
+                        (item) => item.id === SidebarItem.DISCOVERY,
+                    );
+
+                    if (!hasDiscoveryItem) {
+                        state.general.sidebarItems?.push({
+                            disabled: false,
+                            id: SidebarItem.DISCOVERY,
+                            label: i18n.t('page.sidebar.discovery'),
+                            route: AppRoute.DISCOVERY,
+                        });
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 34,
+            version: 35,
         },
     ),
 );
@@ -3255,3 +3298,8 @@ export const useButterchurnSettings = () => {
 
 export const useMicrotonalPitchControls = () =>
     useSettingsStore((state) => state.general.microtonalPitchControls, shallow);
+
+export const useDiscoverySettings = () => useSettingsStore((state) => state.discovery, shallow);
+
+export const useDiscoveryEnabled = () =>
+    useSettingsStore((state) => state.discovery.enabled, shallow);

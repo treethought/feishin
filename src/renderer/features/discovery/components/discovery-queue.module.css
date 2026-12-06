@@ -1,0 +1,9 @@
+.task-main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.progress {
+    flex: 1 1 auto;
+    min-width: 4rem;
+}

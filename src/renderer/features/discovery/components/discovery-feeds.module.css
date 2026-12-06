@@ -1,0 +1,8 @@
+.row {
+    display: grid;
+    grid-auto-columns: 10rem;
+    grid-auto-flow: column;
+    gap: var(--theme-spacing-md);
+    padding-bottom: var(--theme-spacing-xs);
+    overflow-x: auto;
+}
