@@ -1,0 +1,31 @@
+.header {
+    padding-bottom: var(--theme-spacing-xs);
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.entry {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-xs);
+    min-width: 0;
+    background: var(--theme-colors-surface);
+    border-radius: var(--theme-radius-md);
+}
+
+.cover {
+    flex: 0 0 auto;
+    width: 3rem;
+    height: 3rem;
+    overflow: hidden;
+    border-radius: var(--theme-radius-sm);
+}
+
+.main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.empty {
+    min-height: 7rem;
+    border-style: dashed;
+}

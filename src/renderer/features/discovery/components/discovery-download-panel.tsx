@@ -1,12 +1,18 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './discovery-download-panel.module.css';
 
-import { getDiscoveryBridge } from '/@/renderer/features/discovery/api/discovery-api';
+import {
+    discoveryQueries,
+    getDiscoveryBridge,
+    isTerminalTaskState,
+} from '/@/renderer/features/discovery/api/discovery-api';
 import { discoveryKeys } from '/@/renderer/features/discovery/api/query-keys';
+import { useAlbumInLibrary } from '/@/renderer/features/discovery/hooks/use-album-in-library';
+import { useWishlistStoreActions } from '/@/renderer/features/discovery/store/wishlist-store';
 import { useDiscoverySettings } from '/@/renderer/store/settings.store';
 import { logger } from '/@/renderer/utils/logger';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -33,6 +39,12 @@ interface DiscoveryDownloadPanelProps {
 
 const formatFileSize = (size: number) => `${(size / (1024 * 1024)).toFixed(1)} MB`;
 
+/**
+ * Queue freshness is judged against the moment the enqueue returned. The read is
+ * wrapped so it happens in that callback rather than anywhere render reaches.
+ */
+const nowMs = () => Date.now();
+
 const formatFormats = (files: DownloadCandidateFile[]) => {
     const extensions = files.map((file) => file.extension.replace(/^\./, '').toUpperCase());
 
@@ -55,6 +67,19 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
     const [excludedTrackIds, setExcludedTrackIds] = useState<string[]>([]);
     const [selectedUsername, setSelectedUsername] = useState<null | string>(null);
     const [excludedFilenames, setExcludedFilenames] = useState<string[]>([]);
+
+    const { add: addToWishlist } = useWishlistStoreActions();
+
+    // What a successful enqueue started, kept only for this view: the album the
+    // library is asked about, and the peer the queue is watched for.
+    const [downloadTarget, setDownloadTarget] = useState<null | {
+        artist: string;
+        peer: string;
+        queuedAt: number;
+        title: string;
+    }>(null);
+
+    const [hasRecheckedLibrary, setHasRecheckedLibrary] = useState(false);
 
     // Deselection is tracked instead of selection so every track starts selected
     // without a state reset when the tracklist arrives.
@@ -85,8 +110,22 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
         onError: (error) => {
             logger.error('discovery backend enqueue failed', { error: String(error) });
         },
-        onSuccess: (result) => {
+        onSuccess: (result, candidate) => {
             void queryClient.invalidateQueries({ queryKey: discoveryKeys.downloadQueue(config) });
+
+            // Only a queued file can land, so a download where nothing started
+            // leaves the panel with no arrival to wait for.
+            if (result.enqueued > 0) {
+                setDownloadTarget({
+                    artist: album.artist,
+                    peer: candidate.username,
+                    queuedAt: nowMs(),
+                    title: album.title,
+                });
+                // Each enqueue gets its own second check, so a later download from
+                // this panel is not left with the previous one's answer.
+                setHasRecheckedLibrary(false);
+            }
 
             if (result.failed.length > 0) {
                 toast.warn({
@@ -106,6 +145,40 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
             });
         },
     });
+
+    const { isInLibrary, refetch: refetchLibraryAlbum } = useAlbumInLibrary({
+        artist: downloadTarget?.artist ?? '',
+        enabled: downloadTarget !== null,
+        title: downloadTarget?.title ?? '',
+    });
+
+    // Whether this peer still has transfers running is the queue's answer, so the
+    // query the Downloads page polls is reused here instead of a second poller.
+    const queueQuery = useQuery(discoveryQueries.downloadQueue(config));
+
+    const peerTasks = downloadTarget
+        ? (queueQuery.data ?? []).filter((task) => task.username === downloadTarget.peer)
+        : [];
+
+    // A queue response fetched before this enqueue cannot speak for these files,
+    // and seeing none of them is not the same as seeing them finish.
+    const isPeerSettled =
+        downloadTarget !== null &&
+        queueQuery.dataUpdatedAt > downloadTarget.queuedAt &&
+        peerTasks.length > 0 &&
+        peerTasks.every((task) => isTerminalTaskState(task.state));
+
+    // One extra lookup, once. The files arrive after the first check and the
+    // server only lists the release once it has scanned them, so a check after
+    // the queue drains is the second and last chance to see it.
+    useEffect(() => {
+        if (!isPeerSettled || hasRecheckedLibrary) {
+            return;
+        }
+
+        setHasRecheckedLibrary(true);
+        void refetchLibraryAlbum();
+    }, [hasRecheckedLibrary, isPeerSettled, refetchLibraryAlbum]);
 
     const handleToggleTrack = (trackId: string, isChecked: boolean) => {
         setExcludedTrackIds((current) =>
@@ -130,6 +203,14 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
             artist: album.artist,
             trackTitles: selectedTracks.map((track) => track.title),
         });
+    };
+
+    const handleAddToWanted = () => {
+        addToWishlist(
+            album,
+            selectedTracks.map((track) => track.title),
+        );
+        toast.success({ message: t('page.discovery.addedToWanted', { title: album.title }) });
     };
 
     const handleDownload = () => {
@@ -197,6 +278,17 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
                     size="compact-sm"
                 >
                     {t('page.discovery.findSources')}
+                </Button>
+                {/* Offered next to the search rather than only after it: the
+                    selection is all it needs, so it works before a search and in
+                    the no-sources state without being rendered twice. */}
+                <Button
+                    disabled={selectedTracks.length === 0}
+                    onClick={handleAddToWanted}
+                    size="compact-sm"
+                    variant="default"
+                >
+                    {t('page.discovery.addToWanted')}
                 </Button>
                 {searchMutation.isError && (
                     <Text size="sm">{t('page.discovery.findSourcesFailed')}</Text>
@@ -311,6 +403,16 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
                                         {filename}
                                     </Text>
                                 ))}
+                                {/* The library check replaces the progress hint
+                                    once the server reports the release. */}
+                                {downloadTarget &&
+                                    (isInLibrary ? (
+                                        <Badge size="xs">{t('page.discovery.inLibrary')}</Badge>
+                                    ) : (
+                                        <Text isMuted size="xs">
+                                            {t('page.discovery.enqueueProgress')}
+                                        </Text>
+                                    ))}
                             </Stack>
                         )}
                     </Stack>

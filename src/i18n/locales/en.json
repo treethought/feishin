@@ -483,6 +483,8 @@
     },
     "page": {
         "discovery": {
+            "addedToWanted": "{{title}} is on the wanted list",
+            "addToWanted": "Add to wanted",
             "backendNotConfigured": "Needs a download backend URL and API key in settings",
             "cancel": "Cancel",
             "cancelFailed": "Could not stop that transfer",
@@ -500,6 +502,7 @@
             "downloads": "Downloads",
             "enqueueFailed": "{{count}} files could not be queued",
             "enqueuePartial": "Queued {{enqueued}} files, {{count}} did not start",
+            "enqueueProgress": "Progress is on the Downloads page",
             "enqueueSuccess": "Queued {{count}} files",
             "feedsEmpty": "No discovery feeds are available",
             "feedsFailed": "Could not load discovery feeds",
@@ -507,6 +510,7 @@
             "findSources": "Find sources",
             "findSourcesFailed": "Could not search for sources",
             "freeSlot": "Free slot",
+            "inLibrary": "In library",
             "matchedTracks": "{{count}} of {{total}} tracks matched",
             "missingTracks": "{{count}} missing",
             "noResults": "No releases found",
@@ -543,11 +547,26 @@
             "tracklist": "Tracklist",
             "tracklistEmpty": "No tracks available",
             "tracklistFailed": "Could not load the tracklist",
-            "tracksToDownload": "Tracks to download"
+            "tracksToDownload": "Tracks to download",
+            "wanted": "Wanted",
+            "wantedAddedOn": "Wanted {{date}}",
+            "wantedAttempts": "{{count}} retries so far",
+            "wantedDescription": "Albums you wanted but could not find sources for. Retry them here, then pick a peer in discovery to download one.",
+            "wantedEmpty": "Nothing wanted yet",
+            "wantedLastAttempt": "Last tried {{time}}",
+            "wantedNeverRetried": "Never retried",
+            "wantedRemove": "Remove from wanted",
+            "wantedRetry": "Retry sources",
+            "wantedRetryEmpty": "No sources found this time",
+            "wantedRetryFound": "Found {{count}} sources. Pick one in discovery to download.",
+            "wantedTotal": "{{total}} wanted",
+            "wantedTracks": "{{count}} tracks wanted"
         },
         "downloads": {
             "backendNotConfigured": "Needs a download backend URL and API key in settings",
             "queueEmpty": "Nothing is downloading right now",
+            "tabDownloads": "Downloads",
+            "tabWanted": "Wanted",
             "title": "Downloads"
         },
         "albumArtistDetail": {

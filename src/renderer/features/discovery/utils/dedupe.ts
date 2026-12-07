@@ -15,7 +15,13 @@ const normalize = (value: string): string =>
         .replace(/\s+/g, ' ')
         .trim();
 
-const albumKey = (album: DiscoveryAlbum): string =>
+/**
+ * Exported because the same question ("is this the same release?") comes up when
+ * a download lands and the library is asked whether the album arrived. The
+ * caller passes whichever pair of names it has, so the key is not tied to a
+ * provider's album type.
+ */
+export const albumKey = (album: Pick<DiscoveryAlbum, 'artist' | 'title'>): string =>
     `${normalize(album.artist)}|${normalize(album.title)}`;
 
 /**
