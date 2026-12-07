@@ -10,7 +10,6 @@ import { discoveryQueries } from '/@/renderer/features/discovery/api/discovery-a
 import { DiscoveryAlbumDetail } from '/@/renderer/features/discovery/components/discovery-album-detail';
 import { DiscoveryAlbumGrid } from '/@/renderer/features/discovery/components/discovery-album-grid';
 import { DiscoveryFeeds } from '/@/renderer/features/discovery/components/discovery-feeds';
-import { DiscoveryQueue } from '/@/renderer/features/discovery/components/discovery-queue';
 import { DiscoverySearchInput } from '/@/renderer/features/discovery/components/discovery-search-input';
 import { dedupeAlbums } from '/@/renderer/features/discovery/utils/dedupe';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
@@ -63,14 +62,8 @@ const feedProvidersFor = (mode: DiscoveryProviderMode): MetadataProviderId[] =>
 
 const DiscoveryPage = () => {
     const { t } = useTranslation();
-    const {
-        backendApiKey,
-        backendUrl,
-        lastfmUsername,
-        listenbrainzUsername,
-        providerMode,
-        showSitewideFeeds,
-    } = useDiscoverySettings();
+    const { lastfmUsername, listenbrainzUsername, providerMode, showSitewideFeeds } =
+        useDiscoverySettings();
     const lastfmApiKey = useLastfmApiKey();
 
     const [query, setQuery] = useState('');
@@ -114,11 +107,6 @@ const DiscoveryPage = () => {
     const isFeedPending = feedQueries.some((feedQuery) => feedQuery.isPending);
     const isFeedError =
         feedQueries.length > 0 && feedQueries.every((feedQuery) => feedQuery.isError);
-
-    const config = useMemo(
-        () => ({ apiKey: backendApiKey, baseUrl: backendUrl }),
-        [backendApiKey, backendUrl],
-    );
 
     const isSearching = query.trim().length > 0;
 
@@ -209,7 +197,6 @@ const DiscoveryPage = () => {
                         />
                     )}
                     {isSearching ? renderResults() : renderFeeds()}
-                    <DiscoveryQueue config={config} />
                 </Stack>
             </div>
         </AnimatedPage>

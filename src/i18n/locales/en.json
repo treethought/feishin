@@ -533,6 +533,11 @@
             "tracklistFailed": "Could not load the tracklist",
             "tracksToDownload": "Tracks to download"
         },
+        "downloads": {
+            "backendNotConfigured": "Needs a download backend URL and API key in settings",
+            "queueEmpty": "Nothing is downloading right now",
+            "title": "Downloads"
+        },
         "albumArtistDetail": {
             "about": "About {{artist}}",
             "appearsOn": "Appears on",
@@ -781,6 +786,7 @@
             "albums": "Albums",
             "collections": "Collections",
             "discovery": "Discovery",
+            "downloads": "Downloads",
             "artists": "Artists",
             "favorites": "Favorites",
             "folders": "Folders",

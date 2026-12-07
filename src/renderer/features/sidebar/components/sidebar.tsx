@@ -76,6 +76,7 @@ export const Sidebar = () => {
             'Artists-all': t('page.sidebar.artists'),
             Collections: t('page.sidebar.collections'),
             Discovery: t('page.sidebar.discovery'),
+            Downloads: t('page.sidebar.downloads'),
             Favorites: t('page.sidebar.favorites'),
             Folders: t('page.sidebar.folders'),
             Genres: t('page.sidebar.genres'),

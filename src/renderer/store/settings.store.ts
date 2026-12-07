@@ -1031,6 +1031,7 @@ export enum SidebarItem {
     ARTISTS_ALL = 'Artists-all',
     COLLECTIONS = 'Collections',
     DISCOVERY = 'Discovery',
+    DOWNLOADS = 'Downloads',
     FAVORITES = 'Favorites',
     FOLDERS = 'Folders',
     GENRES = 'Genres',
@@ -1194,6 +1195,12 @@ export const sidebarItems: SidebarItemType[] = [
         id: 'Discovery',
         label: i18n.t('page.sidebar.discovery'),
         route: AppRoute.DISCOVERY,
+    },
+    {
+        disabled: false,
+        id: 'Downloads',
+        label: i18n.t('page.sidebar.downloads'),
+        route: AppRoute.DOWNLOADS,
     },
     {
         disabled: false,
@@ -3007,10 +3014,27 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 38) {
+                    // The persisted order wins over the defaults, so an existing
+                    // install needs the entry pushed once or it never shows up.
+                    const hasDownloadsItem = state.general.sidebarItems?.some(
+                        (item) => item.id === SidebarItem.DOWNLOADS,
+                    );
+
+                    if (!hasDownloadsItem) {
+                        state.general.sidebarItems?.push({
+                            disabled: false,
+                            id: SidebarItem.DOWNLOADS,
+                            label: i18n.t('page.sidebar.downloads'),
+                            route: AppRoute.DOWNLOADS,
+                        });
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 37,
+            version: 38,
         },
     ),
 );
