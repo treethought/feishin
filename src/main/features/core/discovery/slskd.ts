@@ -38,7 +38,8 @@ const MATCH_TOKEN_RATIO = 0.8;
 const CONTROL_TIMEOUT_MS = 10_000;
 const SEARCH_POLL_INTERVAL_MS = 1000;
 const SEARCH_POLL_TIMEOUT_MS = 20_000;
-const SEARCH_TIMEOUT_SECONDS = 15;
+/** slskd takes this in milliseconds: 15 meant 15ms, so every search timed out instantly. */
+const SEARCH_TIMEOUT_MS = 15_000;
 
 // slskd's TransferStates member names are not confirmed for this API version, so
 // transfers are classified by lowercased substring instead of exact enum names.
@@ -385,7 +386,7 @@ export const createSlskdBackend = (config: DownloadBackendConfig): DownloadBacke
                 minimumResponseFileCount: 1,
                 responseLimit: 100,
                 searchText,
-                searchTimeout: SEARCH_TIMEOUT_SECONDS,
+                searchTimeout: SEARCH_TIMEOUT_MS,
             });
 
             const deadline = Date.now() + SEARCH_POLL_TIMEOUT_MS;
