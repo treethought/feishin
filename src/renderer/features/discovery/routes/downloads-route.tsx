@@ -56,8 +56,9 @@ const DownloadsPage = () => {
                     </Tabs.Panel>
                     <Tabs.Panel value="wanted">
                         {/* Wanted entries exist without a backend, so the list is
-                            always rendered and only its retry needs one. */}
-                        <DiscoveryWantedList config={config} />
+                            always rendered and the download panel inside a row
+                            explains the missing backend on its own. */}
+                        <DiscoveryWantedList />
                     </Tabs.Panel>
                 </Tabs>
             </div>

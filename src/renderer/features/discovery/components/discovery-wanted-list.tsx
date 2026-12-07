@@ -1,80 +1,81 @@
-import { useMutation } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './discovery-wanted-list.module.css';
 
-import { getDiscoveryBridge } from '/@/renderer/features/discovery/api/discovery-api';
+import { DiscoveryDownloadPanel } from '/@/renderer/features/discovery/components/discovery-download-panel';
 import {
     useWishlistEntries,
     useWishlistStoreActions,
     WishlistEntry,
 } from '/@/renderer/features/discovery/store/wishlist-store';
 import { formatDateAbsolute, formatDateRelative } from '/@/renderer/utils/format';
-import { logger } from '/@/renderer/utils/logger';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
+import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Image } from '/@/shared/components/image/image';
 import { Paper } from '/@/shared/components/paper/paper';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
-import { toast } from '/@/shared/components/toast/toast';
-import { DownloadBackendConfig } from '/@/shared/types/discovery-types';
+import { DiscoveryTrack } from '/@/shared/types/discovery-types';
 
-interface DiscoveryWantedListProps {
-    config: DownloadBackendConfig;
+interface WantedEntryDownloadProps {
+    entry: WishlistEntry;
 }
 
 /**
- * Albums the user wanted but could not download. Retrying only re-runs the
- * source search: a peer still has to be picked and enqueued in the album panel,
- * so this list can never start a transfer on its own.
+ * A wanted entry knows the track titles it was added with, not a resolved
+ * tracklist, so the panel is handed one synthesized track per wanted title. The
+ * ids are derived from the entry and the index, which keeps the panel's
+ * selection keyed to the same tracks for as long as it stays open.
  */
-export const DiscoveryWantedList = ({ config }: DiscoveryWantedListProps) => {
+const WantedEntryDownload = ({ entry }: WantedEntryDownloadProps) => {
+    const { recordAttempt } = useWishlistStoreActions();
+
+    const tracks = useMemo<DiscoveryTrack[]>(
+        () =>
+            entry.trackTitles.map((title, index) => ({
+                artist: entry.album.artist,
+                discNumber: 1,
+                durationMs: null,
+                id: `${entry.id}#${index}`,
+                position: index + 1,
+                title,
+            })),
+        [entry.album.artist, entry.id, entry.trackTitles],
+    );
+
+    // Opening the panel is what this row counts as an attempt. The dependencies
+    // are values, so the store update the call causes cannot count a second one.
+    useEffect(() => {
+        recordAttempt(entry.id);
+    }, [entry.id, recordAttempt]);
+
+    return <DiscoveryDownloadPanel album={entry.album} tracks={tracks} />;
+};
+
+/**
+ * Albums the user wanted but could not download. Opening one mounts the album
+ * panel in place, so the search, peer choice, and queue belong to this page
+ * instead of sending the user back to discovery.
+ */
+export const DiscoveryWantedList = () => {
     const { t } = useTranslation();
     const entries = useWishlistEntries();
-    const { recordAttempt, remove } = useWishlistStoreActions();
+    const { remove } = useWishlistStoreActions();
 
-    const isBackendConfigured = Boolean(config.baseUrl && config.apiKey);
+    // One entry at a time: two open panels would each poll the download queue for
+    // their own files and neither would own the answer.
+    const [expandedId, setExpandedId] = useState<null | string>(null);
 
-    const retryMutation = useMutation({
-        mutationFn: (entry: WishlistEntry) =>
-            getDiscoveryBridge().backendSearch(config, {
-                album: entry.album.title,
-                artist: entry.album.artist,
-                trackTitles: entry.trackTitles,
-            }),
-        onError: (error, entry) => {
-            logger.error('discovery wanted retry failed', { error: String(error) });
-            // A failed retry still counts: the row reports when the user last
-            // tried, whether or not the backend answered.
-            recordAttempt(entry.id);
-            toast.warn({ message: t('page.discovery.findSourcesFailed') });
-        },
-        onSuccess: (result, entry) => {
-            recordAttempt(entry.id);
-
-            if (result.candidates.length === 0) {
-                toast.info({
-                    message:
-                        result.responseCount === 0
-                            ? t('page.discovery.wantedNoPeers')
-                            : t('page.discovery.wantedPeersNoMatch', {
-                                  count: result.responseCount,
-                              }),
-                });
-                return;
-            }
-
-            toast.success({
-                message: t('page.discovery.wantedRetryFound', { count: result.candidates.length }),
-            });
-        },
-    });
+    const handleToggle = (id: string) => {
+        setExpandedId((current) => (current === id ? null : id));
+    };
 
     const renderEntry = (entry: WishlistEntry) => {
-        const isRetrying = retryMutation.isPending && retryMutation.variables?.id === entry.id;
+        const isExpanded = expandedId === entry.id;
 
         return (
             <Paper className={styles.entry} key={entry.id} p="sm" withBorder>
@@ -108,7 +109,7 @@ export const DiscoveryWantedList = ({ config }: DiscoveryWantedListProps) => {
                                     ? t('page.discovery.wantedLastAttempt', {
                                           time: formatDateRelative(entry.lastAttemptAt),
                                       })
-                                    : t('page.discovery.wantedNeverRetried')}
+                                    : t('page.discovery.wantedNeverTried')}
                             </Text>
                         </Group>
                         <Text isMuted size="xs">
@@ -117,13 +118,17 @@ export const DiscoveryWantedList = ({ config }: DiscoveryWantedListProps) => {
                     </Stack>
                     <Stack align="flex-end" gap="xs">
                         <Button
-                            disabled={!isBackendConfigured || retryMutation.isPending}
-                            loading={isRetrying}
-                            onClick={() => retryMutation.mutate(entry)}
+                            aria-expanded={isExpanded}
+                            leftSection={
+                                <Icon icon={isExpanded ? 'arrowUpS' : 'arrowDownS'} size="xs" />
+                            }
+                            onClick={() => handleToggle(entry.id)}
                             size="compact-xs"
                             variant="default"
                         >
-                            {t('page.discovery.wantedRetry')}
+                            {isExpanded
+                                ? t('page.discovery.close')
+                                : t('page.discovery.wantedDownload')}
                         </Button>
                         <ActionIcon
                             aria-label={t('page.discovery.wantedRemove')}
@@ -135,6 +140,12 @@ export const DiscoveryWantedList = ({ config }: DiscoveryWantedListProps) => {
                         />
                     </Stack>
                 </Group>
+                {isExpanded && (
+                    <>
+                        <Divider />
+                        <WantedEntryDownload entry={entry} />
+                    </>
+                )}
             </Paper>
         );
     };
@@ -166,11 +177,6 @@ export const DiscoveryWantedList = ({ config }: DiscoveryWantedListProps) => {
                         {t('page.discovery.wantedTotal', { total: entries.length })}
                     </Text>
                 </Group>
-                {!isBackendConfigured && (
-                    <Text isMuted size="xs">
-                        {t('page.downloads.backendNotConfigured')}
-                    </Text>
-                )}
             </Group>
             <Text isMuted size="sm">
                 {t('page.discovery.wantedDescription')}
