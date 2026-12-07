@@ -23,6 +23,27 @@ const COVER_ART_RELEASE_BASE = 'https://coverartarchive.org/release/';
 
 const RELEASE_GROUP_PAGE_BASE = 'https://musicbrainz.org/release-group/';
 
+/**
+ * Generated playlists are marked only by this extension block: their titles are
+ * user-editable, so a title such as "Copy of Daily Jams for rob, 2025-09-19 Fri"
+ * cannot be used to tell a generated playlist from a hand-made one.
+ */
+const JSPF_PLAYLIST_EXTENSION = 'https://musicbrainz.org/doc/jspf#playlist';
+
+const RECORDING_IDENTIFIER_PREFIX = 'https://musicbrainz.org/recording/';
+
+/**
+ * One refresh costs at most 1 listing + 3 playlist fetches + 3 metadata batches.
+ * Keeping three playlists, and one metadata batch each, is what bounds it.
+ */
+const PLAYLIST_FEED_LIMIT = 3;
+
+const SOURCE_PATCH_TITLES: Record<string, string> = {
+    'daily-jams': 'Daily Jams',
+    'weekly-exploration': 'Weekly Exploration',
+    'weekly-jams': 'Weekly Jams',
+};
+
 const FRESH_RELEASES_DAYS = 7;
 
 const POPULAR_RELEASE_GROUP_COUNT = 25;
@@ -47,8 +68,34 @@ const METADATA_BATCH_SIZE = 100;
  */
 const ITEM_LIST_KEYS = ['release_groups', 'releases'];
 
+type ListenBrainzJspfPlaylistExtension = {
+    additional_metadata?: {
+        algorithm_metadata?: { source_patch?: string };
+    };
+};
+
 type ListenBrainzPayload = {
     payload?: unknown;
+};
+
+type ListenBrainzPlaylist = {
+    playlist?: {
+        title?: string;
+        /** Each entry is a JSPF track; `identifier` is an array of URLs. */
+        track?: { identifier?: string[] }[];
+    };
+};
+
+type ListenBrainzPlaylistList = {
+    playlists?: { playlist?: ListenBrainzPlaylistSummary }[];
+};
+
+/** The listing entry carries no tracks (`track` comes back as `[{}]`). */
+type ListenBrainzPlaylistSummary = {
+    date?: null | string;
+    extension?: null | Record<string, unknown>;
+    identifier?: string;
+    title?: string;
 };
 
 type ListenBrainzRecommendation = {
@@ -67,6 +114,8 @@ type ListenBrainzRecommendedRecording = {
  */
 type ListenBrainzRecordingMetadata = {
     artist?: { name?: string };
+    /** The recording itself, which is what a feed row is suggested by. */
+    recording?: { length?: null | number; name?: string };
     release?: {
         album_artist_name?: null | string;
         caa_release_mbid?: null | string;
@@ -183,6 +232,7 @@ const toAlbums = (payload: unknown): DiscoveryAlbum[] =>
     );
 
 const toRecommendedAlbum = (record: ListenBrainzRecordingMetadata): DiscoveryAlbum | null => {
+    const recording = record.recording;
     const release = record.release;
     const id = release?.release_group_mbid;
 
@@ -205,6 +255,11 @@ const toRecommendedAlbum = (record: ListenBrainzRecordingMetadata): DiscoveryAlb
         primaryType: null,
         providerId: 'listenbrainz',
         sourceUrl: `${RELEASE_GROUP_PAGE_BASE}${id}`,
+        // The recording that resolved to this album is the reason it is on the
+        // feed, so it travels with the album for the card to show and preview.
+        suggestedTrack: recording?.name
+            ? { durationMs: recording.length ?? null, title: recording.name }
+            : undefined,
         title: release?.name ?? '',
         year: typeof release?.year === 'number' ? String(release.year) : null,
     };
@@ -219,7 +274,9 @@ const toRecommendedAlbums = (
     for (const record of Object.values(metadata ?? {})) {
         const album = toRecommendedAlbum(record);
 
-        // Two recommended recordings from one album must not make two cards.
+        // Two recommended recordings from one album must not make two cards, so
+        // the first recording to produce an album is the one kept, and with it
+        // the only suggested track that album can carry.
         if (!album || seen.has(album.id)) {
             continue;
         }
@@ -235,6 +292,93 @@ const toRecommendationMbids = (payload?: ListenBrainzRecommendation['payload']):
     (payload?.mbids ?? [])
         .flatMap((entry) => (entry.recording_mbid ? [entry.recording_mbid] : []))
         .slice(0, RECOMMENDATION_LIMIT);
+
+/**
+ * One metadata call resolves a whole batch, so a long recording list is split at
+ * `METADATA_BATCH_SIZE` instead of becoming one oversized request. Chunks run
+ * sequentially on purpose: `requestJson` already serialises to one request per
+ * second, and a burst of parallel calls is what the policy forbids.
+ */
+const resolveRecordingAlbums = async (recordingMbids: string[]): Promise<DiscoveryAlbum[]> => {
+    const resolved: Record<string, ListenBrainzRecordingMetadata> = {};
+
+    for (let index = 0; index < recordingMbids.length; index += METADATA_BATCH_SIZE) {
+        const batch = recordingMbids.slice(index, index + METADATA_BATCH_SIZE);
+
+        const metadata = await requestJson<Record<string, ListenBrainzRecordingMetadata>>(
+            `${BASE_URL}metadata/recording/?recording_mbids=${batch.join(',')}&inc=artist+release`,
+        );
+
+        Object.assign(resolved, metadata);
+    }
+
+    // Two recordings from one album collapse to one album here, so a playlist
+    // never repeats a card.
+    return toRecommendedAlbums(resolved);
+};
+
+const toSourcePatch = (playlist: ListenBrainzPlaylistSummary): null | string => {
+    const extension = playlist.extension?.[JSPF_PLAYLIST_EXTENSION] as
+        ListenBrainzJspfPlaylistExtension | undefined;
+
+    return extension?.additional_metadata?.algorithm_metadata?.source_patch ?? null;
+};
+
+/** The listing gives a playlist page URL; the playlist endpoint wants the uuid. */
+const toPlaylistUuid = (identifier?: string): null | string => {
+    const uuid = identifier?.replace(/\/+$/, '').split('/').pop();
+
+    return uuid ? uuid : null;
+};
+
+/** JSPF `identifier` is an array of URLs; only MusicBrainz recordings resolve. */
+const toRecordingMbids = (playlist?: ListenBrainzPlaylist['playlist']): string[] =>
+    (playlist?.track ?? []).flatMap((track) => {
+        const identifier = Array.isArray(track?.identifier) ? track.identifier[0] : undefined;
+
+        return identifier?.startsWith(RECORDING_IDENTIFIER_PREFIX)
+            ? [identifier.slice(RECORDING_IDENTIFIER_PREFIX.length)]
+            : [];
+    });
+
+const toPlaylistTitle = (patch: string, playlist: ListenBrainzPlaylistSummary) =>
+    SOURCE_PATCH_TITLES[patch] ?? playlist.title ?? patch;
+
+/**
+ * The listing repeats the same patch once per run, so each patch keeps only its
+ * newest playlist. Newest first makes the cap drop the oldest runs rather than an
+ * arbitrary set, and the patch name breaks ties so the result is stable.
+ */
+const selectGeneratedPlaylists = (
+    listing: ListenBrainzPlaylistList,
+): { patch: string; playlist: ListenBrainzPlaylistSummary }[] => {
+    const newestByPatch = new Map<string, ListenBrainzPlaylistSummary>();
+
+    for (const entry of listing?.playlists ?? []) {
+        const playlist = entry?.playlist;
+        const patch = playlist ? toSourcePatch(playlist) : null;
+
+        // A playlist without the algorithm marker was made by hand.
+        if (!playlist || !patch) {
+            continue;
+        }
+
+        const current = newestByPatch.get(patch);
+
+        if (!current || (playlist.date ?? '') >= (current.date ?? '')) {
+            newestByPatch.set(patch, playlist);
+        }
+    }
+
+    return [...newestByPatch.entries()]
+        .sort(
+            ([patchA, playlistA], [patchB, playlistB]) =>
+                (playlistB.date ?? '').localeCompare(playlistA.date ?? '') ||
+                patchA.localeCompare(patchB),
+        )
+        .slice(0, PLAYLIST_FEED_LIMIT)
+        .map(([patch, playlist]) => ({ patch, playlist }));
+};
 
 /**
  * Per-user recommendations, resolved in a handful of requests: the
@@ -261,25 +405,7 @@ const getRecommendations = async (context?: DiscoveryContext): Promise<Discovery
             return [];
         }
 
-        const batches: string[][] = [];
-
-        for (let index = 0; index < recordingMbids.length; index += METADATA_BATCH_SIZE) {
-            batches.push(recordingMbids.slice(index, index + METADATA_BATCH_SIZE));
-        }
-
-        // Sequential on purpose: requestJson already serialises to one request per
-        // second, and a burst of parallel calls is what the policy forbids.
-        const resolved: Record<string, ListenBrainzRecordingMetadata> = {};
-
-        for (const batch of batches) {
-            const metadata = await requestJson<Record<string, ListenBrainzRecordingMetadata>>(
-                `${BASE_URL}metadata/recording/?recording_mbids=${batch.join(',')}&inc=artist+release`,
-            );
-
-            Object.assign(resolved, metadata);
-        }
-
-        return toRecommendedAlbums(resolved);
+        return await resolveRecordingAlbums(recordingMbids);
     } catch (error) {
         // A 401/403/404 here means the profile is not public, or the user has no
         // listening history yet. Both are expected and must degrade quietly.
@@ -341,10 +467,75 @@ const getFeeds = async (context?: DiscoveryContext): Promise<DiscoveryFeed[]> =>
  */
 const getArtistAlbums = async (): Promise<DiscoveryAlbum[]> => [];
 
+/**
+ * Generated playlists are the algorithm patches ListenBrainz writes into the
+ * user's own playlist listing. One refresh costs at most 1 listing + 3 playlist
+ * fetches + 3 metadata batches, because each kept playlist is fetched once and
+ * capped at one metadata batch.
+ */
+const getPlaylistFeeds = async (context?: DiscoveryContext): Promise<DiscoveryFeed[]> => {
+    const username = context?.credentials?.listenbrainzUsername;
+
+    // No username is a normal state, not a failure: nothing personal to fetch.
+    if (!username) {
+        return [];
+    }
+
+    let listing: ListenBrainzPlaylistList;
+
+    try {
+        listing = await requestJson<ListenBrainzPlaylistList>(
+            `${BASE_URL}user/${encodeURIComponent(username)}/playlists`,
+        );
+    } catch (error) {
+        // A private profile, or a user who never generated a playlist.
+        log.error('ListenBrainz playlist listing failed', { error: String(error) });
+
+        return [];
+    }
+
+    const feeds: DiscoveryFeed[] = [];
+
+    for (const { patch, playlist } of selectGeneratedPlaylists(listing)) {
+        const uuid = toPlaylistUuid(playlist.identifier);
+
+        if (!uuid) {
+            continue;
+        }
+
+        try {
+            const detail = await requestJson<ListenBrainzPlaylist>(`${BASE_URL}playlist/${uuid}`);
+            // Capped at one batch so the per-refresh request budget holds.
+            const recordingMbids = toRecordingMbids(detail?.playlist).slice(0, METADATA_BATCH_SIZE);
+
+            if (!recordingMbids.length) {
+                continue;
+            }
+
+            const items = await resolveRecordingAlbums(recordingMbids);
+
+            if (items.length) {
+                feeds.push({
+                    id: `playlist-${patch}`,
+                    items,
+                    personal: true,
+                    title: toPlaylistTitle(patch, playlist),
+                });
+            }
+        } catch (error) {
+            // One unreadable playlist must not take the others off the page.
+            log.error('ListenBrainz playlist failed', { error: String(error), patch });
+        }
+    }
+
+    return feeds;
+};
+
 export const listenbrainzProvider: MetadataProvider = {
     getAlbumTracks: async (): Promise<DiscoveryTrack[]> => [],
     getArtistAlbums,
     getFeeds,
+    getPlaylistFeeds,
     getRecommendations,
     id: 'listenbrainz',
     searchAlbums: async (): Promise<DiscoveryAlbum[]> => [],

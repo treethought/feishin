@@ -517,6 +517,7 @@
             "noResults": "No releases found",
             "peersNoMatch": "{{count}} peers replied but none offered the selected tracks. The release title or edition may not match what peers have.",
             "percent": "{{percent}}%",
+            "playlistsFailed": "Could not load your generated playlists",
             "previewPlay": "Play a 30 second preview",
             "previewResolving": "Finding a preview",
             "previewStop": "Stop the preview",
@@ -534,9 +535,12 @@
             "remove": "Remove",
             "removeFailed": "Could not remove that transfer",
             "removeTooltip": "Removes this transfer from the download backend queue. Files already downloaded to disk are not deleted.",
+            "refreshFeeds": "Refresh discovery feeds",
             "search": "Search releases",
             "searchFailed": "Could not search for releases",
             "searchPlaceholder": "Search albums and artists",
+            "showLess": "Show less",
+            "showMore": "Show {{count}} more",
             "state": {
                 "cancelled": "Cancelled",
                 "completed": "Completed",
@@ -544,6 +548,7 @@
                 "errored": "Failed",
                 "queued": "Queued"
             },
+            "suggestedTrack": "Suggested: {{title}}",
             "title": "Discovery",
             "tracklist": "Tracklist",
             "tracklistEmpty": "No tracks available",

@@ -96,6 +96,14 @@ export const discoveryQueries = {
             queryFn: () => getDiscoveryBridge().getFeeds(providerId, context),
             queryKey: discoveryKeys.feeds(providerId, context),
         }),
+    playlistFeeds: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
+        queryOptions({
+            // Generated playlists are per user, so a username is required.
+            enabled:
+                hasCapability(providerId, 'personal') && hasPersonalIdentity(providerId, context),
+            queryFn: () => getDiscoveryBridge().getPlaylistFeeds(providerId, context),
+            queryKey: discoveryKeys.playlistFeeds(providerId, context),
+        }),
     recommendations: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         queryOptions({
             // Without a username there is nothing personal to fetch, and a

@@ -105,6 +105,12 @@ ipcMain.handle(
 );
 
 ipcMain.handle(
+    'discovery-playlist-feeds',
+    (_event, args: { context?: DiscoveryContext; providerId: MetadataProviderId }) =>
+        providerFor(args.providerId).getPlaylistFeeds(args.context),
+);
+
+ipcMain.handle(
     'discovery-recommendations',
     (_event, args: { context?: DiscoveryContext; providerId: MetadataProviderId }) =>
         providerFor(args.providerId).getRecommendations(args.context),

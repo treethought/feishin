@@ -48,6 +48,12 @@ export type DiscoveryAlbum = {
     providerId: MetadataProviderId;
     /** Provider page for this release, for diagnostics only. */
     sourceUrl: null | string;
+    /**
+     * The recording that put this album on a feed, so the card can say why it is
+     * there and preview that track. A release reached through a release listing
+     * rather than a recording has none.
+     */
+    suggestedTrack?: { durationMs: null | number; title: string };
     title: string;
     year: null | string;
 };
@@ -199,6 +205,11 @@ export type MetadataProvider = {
     getAlbumTracks: (albumId: string, context?: DiscoveryContext) => Promise<DiscoveryTrack[]>;
     getArtistAlbums: (artistId: string, context?: DiscoveryContext) => Promise<DiscoveryAlbum[]>;
     getFeeds: (context?: DiscoveryContext) => Promise<DiscoveryFeed[]>;
+    /**
+     * Playlists the provider generates for the configured user, such as the
+     * ListenBrainz algorithm patches. Each one is a feed of its own.
+     */
+    getPlaylistFeeds: (context?: DiscoveryContext) => Promise<DiscoveryFeed[]>;
     getRecommendations: (context?: DiscoveryContext) => Promise<DiscoveryAlbum[]>;
     id: MetadataProviderId;
     searchAlbums: (

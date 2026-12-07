@@ -4,29 +4,24 @@ import { useTranslation } from 'react-i18next';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
-import { DiscoveryAlbum, DiscoveryTrack, PreviewRequest } from '/@/shared/types/discovery-types';
 
 interface DiscoveryPreviewButtonProps {
-    album: DiscoveryAlbum;
     isPlaying: boolean;
     isUnavailable: boolean;
-    onPlay: (request: PreviewRequest, trackId: string) => Promise<void>;
+    onPlay: () => Promise<void>;
     onStop: () => void;
-    track: DiscoveryTrack;
 }
 
 /**
  * Plays a third-party clip rather than a library track, so it talks to the
- * preview resolver and the detail view's private audio element instead of the
- * player store, the queue, or scrobbling.
+ * preview hook instead of the player store, the queue, or scrobbling. It owns
+ * only the resolving indicator; what plays, and for how long, is the hook's.
  */
 export const DiscoveryPreviewButton = ({
-    album,
     isPlaying,
     isUnavailable,
     onPlay,
     onStop,
-    track,
 }: DiscoveryPreviewButtonProps) => {
     const { t } = useTranslation();
     const [isResolving, setIsResolving] = useState(false);
@@ -42,15 +37,7 @@ export const DiscoveryPreviewButton = ({
         setIsResolving(true);
 
         try {
-            await onPlay(
-                {
-                    album: album.title,
-                    artist: track.artist ?? album.artist,
-                    durationMs: track.durationMs,
-                    title: track.title,
-                },
-                track.id,
-            );
+            await onPlay();
         } finally {
             setIsResolving(false);
         }
@@ -62,6 +49,7 @@ export const DiscoveryPreviewButton = ({
                 aria-label={t('page.discovery.previewResolving')}
                 disabled
                 size="compact-sm"
+                stopsPropagation
                 variant="subtle"
             >
                 <Spinner size="sm" />
@@ -80,6 +68,7 @@ export const DiscoveryPreviewButton = ({
                         disabled
                         icon="mediaPlay"
                         size="compact-sm"
+                        stopsPropagation
                         variant="subtle"
                     />
                 </span>
@@ -95,6 +84,8 @@ export const DiscoveryPreviewButton = ({
                 void handleClick();
             }}
             size="compact-sm"
+            // A preview is never meant to open whatever the control sits on.
+            stopsPropagation
             tooltip={{ label }}
             variant="subtle"
         />

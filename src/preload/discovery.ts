@@ -53,6 +53,12 @@ const getFeeds = (
     context?: DiscoveryContext,
 ): Promise<DiscoveryFeed[]> => ipcRenderer.invoke('discovery-feeds', { context, providerId });
 
+const getPlaylistFeeds = (
+    providerId: MetadataProviderId,
+    context?: DiscoveryContext,
+): Promise<DiscoveryFeed[]> =>
+    ipcRenderer.invoke('discovery-playlist-feeds', { context, providerId });
+
 const getRecommendations = (
     providerId: MetadataProviderId,
     context?: DiscoveryContext,
@@ -105,6 +111,7 @@ export const discovery = {
     getAlbumTracks,
     getArtistAlbums,
     getFeeds,
+    getPlaylistFeeds,
     getPreview,
     getRecommendations,
     searchAlbums,

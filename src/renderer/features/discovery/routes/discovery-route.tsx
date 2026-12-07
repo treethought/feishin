@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query';
+import { useIsFetching, useQueries, useQueryClient } from '@tanstack/react-query';
 import isElectron from 'is-electron';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,7 @@ import styles from './discovery-route.module.css';
 
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { discoveryQueries } from '/@/renderer/features/discovery/api/discovery-api';
+import { discoveryKeys } from '/@/renderer/features/discovery/api/query-keys';
 import { DiscoveryAlbumDetail } from '/@/renderer/features/discovery/components/discovery-album-detail';
 import { DiscoveryAlbumGrid } from '/@/renderer/features/discovery/components/discovery-album-grid';
 import { DiscoveryFeeds } from '/@/renderer/features/discovery/components/discovery-feeds';
@@ -20,6 +21,7 @@ import {
     useDiscoverySettings,
     useLastfmApiKey,
 } from '/@/renderer/store/settings.store';
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
 import { Skeleton } from '/@/shared/components/skeleton/skeleton';
@@ -65,6 +67,20 @@ const DiscoveryPage = () => {
     const { lastfmUsername, listenbrainzUsername, providerMode, showSitewideFeeds } =
         useDiscoverySettings();
     const lastfmApiKey = useLastfmApiKey();
+    const queryClient = useQueryClient();
+
+    // Both feed groups count as one busy state, so the control spins until the
+    // slowest refetch settled.
+    const isFeedFetching = useIsFetching({ queryKey: discoveryKeys.feedsScope }) > 0;
+    const isPlaylistFeedFetching =
+        useIsFetching({ queryKey: discoveryKeys.playlistFeedsScope }) > 0;
+    const isRefreshing = isFeedFetching || isPlaylistFeedFetching;
+
+    // Search queries follow the input instead, so a refresh only re-asks the feeds.
+    const handleRefresh = () => {
+        void queryClient.invalidateQueries({ queryKey: discoveryKeys.feedsScope });
+        void queryClient.invalidateQueries({ queryKey: discoveryKeys.playlistFeedsScope });
+    };
 
     const [query, setQuery] = useState('');
     const [selectedAlbum, setSelectedAlbum] = useState<DiscoveryAlbum | null>(null);
@@ -98,15 +114,29 @@ const DiscoveryPage = () => {
         queries: feedProviderIds.map((providerId) => discoveryQueries.feeds(providerId, context)),
     });
 
+    // Generated playlists are per user, so a provider without a username stays idle.
+    const playlistFeedQueries = useQueries({
+        queries: feedProviderIds.map((providerId) =>
+            discoveryQueries.playlistFeeds(providerId, context),
+        ),
+    });
+
     // The catalog providers share no identifiers, so the merged list is matched
     // on names.
     const albums = dedupeAlbums(albumQueries.flatMap((albumQuery) => albumQuery.data ?? []));
 
     // Sitewide feeds are the same for everyone, so they stay hidden until the
     // user asks for them. Everything else about the feed render path is untouched.
-    const feeds = feedQueries
+    const sitewideOrPersonalFeeds = feedQueries
         .flatMap((feedQuery) => feedQuery.data ?? [])
         .filter((feed) => showSitewideFeeds || feed.personal);
+
+    // Playlist sections follow the feeds the user already knows: the new rows are
+    // additive rather than a reordering.
+    const feeds = [
+        ...sitewideOrPersonalFeeds,
+        ...playlistFeedQueries.flatMap((feedQuery) => feedQuery.data ?? []),
+    ];
 
     const isSearchPending = albumQueries.some((albumQuery) => albumQuery.isPending);
     // One provider failing must not hide the other provider's results, so this is
@@ -116,6 +146,14 @@ const DiscoveryPage = () => {
     const isFeedPending = feedQueries.some((feedQuery) => feedQuery.isPending);
     const isFeedError =
         feedQueries.length > 0 && feedQueries.every((feedQuery) => feedQuery.isError);
+    // `isLoading` rather than `isPending`: a query disabled for a missing username
+    // reports pending forever and would hold the placeholder up.
+    const isPlaylistFeedLoading = playlistFeedQueries.some(
+        (playlistFeedQuery) => playlistFeedQuery.isLoading,
+    );
+    const isPlaylistFeedError =
+        playlistFeedQueries.length > 0 &&
+        playlistFeedQueries.every((playlistFeedQuery) => playlistFeedQuery.isError);
 
     const isSearching = query.trim().length > 0;
 
@@ -155,15 +193,18 @@ const DiscoveryPage = () => {
     };
 
     const renderFeeds = () => {
-        if (isFeedPending) {
+        const hasItems = feeds.some((feed) => feed.items.length > 0);
+
+        // A placeholder stands in for the whole area only while it is still empty,
+        // so rows that already arrived are never pulled back off the page.
+        if (!hasItems && (isFeedPending || isPlaylistFeedLoading)) {
             return renderPlaceholders();
         }
 
-        if (isFeedError) {
+        if (!hasItems && (isFeedError || isPlaylistFeedError)) {
             return <Text size="sm">{t('page.discovery.feedsFailed')}</Text>;
         }
 
-        const hasItems = feeds.some((feed) => feed.items.length > 0);
         if (!hasItems) {
             return (
                 <Text isMuted size="sm">
@@ -173,11 +214,16 @@ const DiscoveryPage = () => {
         }
 
         return (
-            <DiscoveryFeeds
-                feeds={feeds}
-                onSelect={setSelectedAlbum}
-                selectedId={selectedAlbum?.id}
-            />
+            <Stack gap="lg">
+                <DiscoveryFeeds
+                    feeds={feeds}
+                    onSelect={setSelectedAlbum}
+                    selectedId={selectedAlbum?.id}
+                />
+                {isPlaylistFeedError && (
+                    <Text size="sm">{t('page.discovery.playlistsFailed')}</Text>
+                )}
+            </Stack>
         );
     };
 
@@ -190,6 +236,13 @@ const DiscoveryPage = () => {
                     </LibraryHeaderBar>
                     <Group gap="sm" wrap="nowrap">
                         <DiscoverySearchInput onChange={setQuery} />
+                        <ActionIcon
+                            aria-label={t('page.discovery.refreshFeeds')}
+                            icon="refresh"
+                            loading={isRefreshing}
+                            onClick={handleRefresh}
+                            tooltip={{ label: t('page.discovery.refreshFeeds') }}
+                        />
                     </Group>
                 </Group>
             </PageHeader>

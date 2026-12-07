@@ -539,6 +539,8 @@ export const lastfmProvider: MetadataProvider = {
     getAlbumTracks,
     getArtistAlbums,
     getFeeds,
+    // Last.fm generates recommendations but no playlists.
+    getPlaylistFeeds: async (): Promise<DiscoveryFeed[]> => [],
     getRecommendations,
     id: 'lastfm',
     searchAlbums,

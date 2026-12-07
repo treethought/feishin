@@ -6,3 +6,8 @@
     padding-bottom: var(--theme-spacing-xs);
     overflow-x: auto;
 }
+
+/* The section stacks stretch their children, so the control is aligned itself. */
+.show-more {
+    align-self: flex-start;
+}

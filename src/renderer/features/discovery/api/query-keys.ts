@@ -43,6 +43,12 @@ export const discoveryKeys = {
         ['discovery', 'backend-queue', configFingerprint(config)] as const,
     feeds: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         ['discovery', 'feeds', providerId, identityFingerprint(context)] as const,
+    /** Prefix over every provider's feeds, so one control can refresh them all. */
+    feedsScope: ['discovery', 'feeds'] as const,
+    playlistFeeds: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
+        ['discovery', 'playlist-feeds', providerId, identityFingerprint(context)] as const,
+    /** Prefix over every provider's generated playlists, refreshed alongside the feeds. */
+    playlistFeedsScope: ['discovery', 'playlist-feeds'] as const,
     recommendations: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         ['discovery', 'recommendations', providerId, identityFingerprint(context)] as const,
 };
