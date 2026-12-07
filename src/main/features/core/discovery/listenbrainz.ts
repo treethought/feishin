@@ -31,8 +31,15 @@ const FOR_YOU_FEED_ID = 'for-you';
 
 const FOR_YOU_FEED_TITLE = 'For you';
 
-/** One batch call can resolve every recording, so this bounds the batch size. */
-const RECOMMENDATION_LIMIT = 20;
+/** Ask for far more than one screen: albums, not recordings, are what we show, and recordings cluster onto few albums. */
+const RECOMMENDATION_LIMIT = 200;
+
+/**
+ * One metadata call resolves a whole batch. Verified against the live service:
+ * batches up to 100 resolve, so this splits the list into chunks of that size
+ * instead of one oversized request.
+ */
+const METADATA_BATCH_SIZE = 100;
 
 /**
  * ListenBrainz documents the envelope (`payload`) but not the key that holds the
@@ -230,8 +237,10 @@ const toRecommendationMbids = (payload?: ListenBrainzRecommendation['payload']):
         .slice(0, RECOMMENDATION_LIMIT);
 
 /**
- * Per-user recommendations, resolved in two requests: the collaborative-filtered
- * recording list, then one metadata call for all of those recordings at once.
+ * Per-user recommendations, resolved in a handful of requests: the
+ * collaborative-filtered recording list, then metadata calls over chunks of those
+ * recordings. Twenty recordings collapse to only a few albums, so the list asked
+ * for is deliberately much larger than what fits on screen.
  */
 const getRecommendations = async (context?: DiscoveryContext): Promise<DiscoveryAlbum[]> => {
     const username = context?.credentials?.listenbrainzUsername;
@@ -243,7 +252,7 @@ const getRecommendations = async (context?: DiscoveryContext): Promise<Discovery
 
     try {
         const recommendations = await requestJson<ListenBrainzRecommendation>(
-            `${BASE_URL}cf/recommendation/user/${encodeURIComponent(username)}/recording`,
+            `${BASE_URL}cf/recommendation/user/${encodeURIComponent(username)}/recording?count=${RECOMMENDATION_LIMIT}`,
         );
 
         const recordingMbids = toRecommendationMbids(recommendations?.payload);
@@ -252,11 +261,25 @@ const getRecommendations = async (context?: DiscoveryContext): Promise<Discovery
             return [];
         }
 
-        const metadata = await requestJson<Record<string, ListenBrainzRecordingMetadata>>(
-            `${BASE_URL}metadata/recording/?recording_mbids=${recordingMbids.join(',')}&inc=artist+release`,
-        );
+        const batches: string[][] = [];
 
-        return toRecommendedAlbums(metadata);
+        for (let index = 0; index < recordingMbids.length; index += METADATA_BATCH_SIZE) {
+            batches.push(recordingMbids.slice(index, index + METADATA_BATCH_SIZE));
+        }
+
+        // Sequential on purpose: requestJson already serialises to one request per
+        // second, and a burst of parallel calls is what the policy forbids.
+        const resolved: Record<string, ListenBrainzRecordingMetadata> = {};
+
+        for (const batch of batches) {
+            const metadata = await requestJson<Record<string, ListenBrainzRecordingMetadata>>(
+                `${BASE_URL}metadata/recording/?recording_mbids=${batch.join(',')}&inc=artist+release`,
+            );
+
+            Object.assign(resolved, metadata);
+        }
+
+        return toRecommendedAlbums(resolved);
     } catch (error) {
         // A 401/403/404 here means the profile is not public, or the user has no
         // listening history yet. Both are expected and must degrade quietly.
