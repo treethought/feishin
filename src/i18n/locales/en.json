@@ -908,6 +908,8 @@
         "discoveryProviderMode_optionBoth": "Both",
         "discoveryProviderMode_optionLastfm": "Last.fm",
         "discoveryProviderMode_optionMetabrainz": "MetaBrainz",
+        "discoveryShowSitewideFeeds": "Show sitewide feeds",
+        "discoveryShowSitewideFeeds_description": "When off, only feeds built from your own listening appear, which needs a username above. Turn on to also show feeds that are the same for everyone",
         "autoDJ": "Auto DJ",
         "autoDJ_itemCount": "Item count",
         "autoDJ_itemCount_description": "The number of items attempted to be added to the queue",

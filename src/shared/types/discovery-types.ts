@@ -79,6 +79,11 @@ export type DiscoveryCredentials = {
 export type DiscoveryFeed = {
     id: string;
     items: DiscoveryAlbum[];
+    /**
+     * A personalized feed reflects the configured user's own listening, so it
+     * needs a username. A non-personalized feed is the same for everyone.
+     */
+    personal: boolean;
     title: string;
 };
 

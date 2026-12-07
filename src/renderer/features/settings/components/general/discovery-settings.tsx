@@ -108,6 +108,22 @@ export const DiscoverySettings = memo(() => {
         },
         {
             control: (
+                <Switch
+                    aria-label={t('setting.discoveryShowSitewideFeeds')}
+                    defaultChecked={settings.showSitewideFeeds}
+                    onChange={(e) => {
+                        setSettings({
+                            discovery: { showSitewideFeeds: e.currentTarget.checked },
+                        });
+                    }}
+                />
+            ),
+            description: t('setting.discoveryShowSitewideFeeds', { context: 'description' }),
+            isHidden: !settings.enabled,
+            title: t('setting.discoveryShowSitewideFeeds'),
+        },
+        {
+            control: (
                 <TextInput
                     aria-label={t('setting.discoveryListenbrainzUsername')}
                     defaultValue={settings.listenbrainzUsername}

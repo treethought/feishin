@@ -612,6 +612,7 @@ const DiscoverySettingsSchema = z.object({
     lastfmUsername: z.string(),
     listenbrainzUsername: z.string(),
     providerMode: z.enum(['both', 'lastfm', 'metabrainz']),
+    showSitewideFeeds: z.boolean(),
 });
 
 const HotkeyBindingSchema = z.object({
@@ -1349,6 +1350,7 @@ const initialState: SettingsState = {
         lastfmUsername: '',
         listenbrainzUsername: '',
         providerMode: 'metabrainz',
+        showSitewideFeeds: false,
     },
     font: {
         builtIn: 'Inter',
@@ -2999,10 +3001,16 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     delete (state.discovery as Record<string, unknown>).metadataProvider;
                 }
 
+                if (version < 37) {
+                    if (state.discovery.showSitewideFeeds === undefined) {
+                        state.discovery.showSitewideFeeds = false;
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 36,
+            version: 37,
         },
     ),
 );

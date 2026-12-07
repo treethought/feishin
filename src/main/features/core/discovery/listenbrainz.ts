@@ -261,11 +261,13 @@ const getFeeds = async (context?: DiscoveryContext): Promise<DiscoveryFeed[]> =>
             {
                 id: 'fresh-releases',
                 items: toAlbums(freshReleases?.payload),
+                personal: false,
                 title: 'Fresh releases',
             },
             {
                 id: 'popular-release-groups',
                 items: toAlbums(popularReleaseGroups?.payload),
+                personal: false,
                 title: 'Popular release groups',
             },
         ];
@@ -276,6 +278,7 @@ const getFeeds = async (context?: DiscoveryContext): Promise<DiscoveryFeed[]> =>
             feeds.unshift({
                 id: FOR_YOU_FEED_ID,
                 items: recommendations,
+                personal: true,
                 title: FOR_YOU_FEED_TITLE,
             });
         }

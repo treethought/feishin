@@ -392,7 +392,12 @@ const getUserTopAlbumsFeed = async (
         const items = toAlbums(toArray(data?.topalbums?.album));
 
         return items.length
-            ? { id: USER_TOP_ALBUM_FEED_ID, items, title: USER_TOP_ALBUM_FEED_TITLE }
+            ? {
+                  id: USER_TOP_ALBUM_FEED_ID,
+                  items,
+                  personal: true,
+                  title: USER_TOP_ALBUM_FEED_TITLE,
+              }
             : null;
     } catch (error) {
         log.warn('Last.fm user top albums feed failed', { error: String(error) });
@@ -411,7 +416,9 @@ const getTagTopAlbumsFeed = async (apiKey: string): Promise<DiscoveryFeed | null
 
         const items = toAlbums(toArray(data?.topalbums?.album));
 
-        return items.length ? { id: TAG_FEED_ID, items, title: TAG_FEED_TITLE } : null;
+        return items.length
+            ? { id: TAG_FEED_ID, items, personal: false, title: TAG_FEED_TITLE }
+            : null;
     } catch (error) {
         log.warn('Last.fm tag top albums feed failed', { error: String(error) });
 

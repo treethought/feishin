@@ -63,8 +63,14 @@ const feedProvidersFor = (mode: DiscoveryProviderMode): MetadataProviderId[] =>
 
 const DiscoveryPage = () => {
     const { t } = useTranslation();
-    const { backendApiKey, backendUrl, lastfmUsername, listenbrainzUsername, providerMode } =
-        useDiscoverySettings();
+    const {
+        backendApiKey,
+        backendUrl,
+        lastfmUsername,
+        listenbrainzUsername,
+        providerMode,
+        showSitewideFeeds,
+    } = useDiscoverySettings();
     const lastfmApiKey = useLastfmApiKey();
 
     const [query, setQuery] = useState('');
@@ -94,7 +100,11 @@ const DiscoveryPage = () => {
     // on names.
     const albums = dedupeAlbums(albumQueries.flatMap((albumQuery) => albumQuery.data ?? []));
 
-    const feeds = feedQueries.flatMap((feedQuery) => feedQuery.data ?? []);
+    // Sitewide feeds are the same for everyone, so they stay hidden until the
+    // user asks for them. Everything else about the feed render path is untouched.
+    const feeds = feedQueries
+        .flatMap((feedQuery) => feedQuery.data ?? [])
+        .filter((feed) => showSitewideFeeds || feed.personal);
 
     const isSearchPending = albumQueries.some((albumQuery) => albumQuery.isPending);
     // One provider failing must not hide the other provider's results, so this is
