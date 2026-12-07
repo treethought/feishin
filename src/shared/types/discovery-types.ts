@@ -118,7 +118,7 @@ export type DownloadBackend = {
     getQueue: () => Promise<DownloadTask[]>;
     id: DownloadBackendId;
     remove: (task: Pick<DownloadTask, 'taskId' | 'username'>) => Promise<void>;
-    search: (query: DownloadQuery) => Promise<DownloadCandidate[]>;
+    search: (query: DownloadQuery) => Promise<DownloadSearchResult>;
 };
 
 export type DownloadBackendConfig = {
@@ -156,6 +156,16 @@ export type DownloadQuery = {
     album: string;
     artist: string;
     trackTitles: string[];
+};
+
+/**
+ * What a search learned, not only what survived filtering. `responseCount` is
+ * how many peers the backend heard from, so empty `candidates` reads two ways:
+ * no peers answered (count 0), or peers answered and none had these tracks.
+ */
+export type DownloadSearchResult = {
+    candidates: DownloadCandidate[];
+    responseCount: number;
 };
 
 export type DownloadTask = {

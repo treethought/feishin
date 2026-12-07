@@ -97,7 +97,9 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
         },
     });
 
-    const rankedCandidates = [...(searchMutation.data ?? [])].sort((a, b) => b.score - a.score);
+    const rankedCandidates = [...(searchMutation.data?.candidates ?? [])].sort(
+        (a, b) => b.score - a.score,
+    );
     const selectedCandidate =
         rankedCandidates.find((candidate) => candidate.username === selectedUsername) ?? null;
 
@@ -289,7 +291,7 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
                 </Button>
                 {/* Offered next to the search rather than only after it: the
                     selection is all it needs, so it works before a search and in
-                    the no-sources state without being rendered twice. */}
+                    either no-sources state without being rendered twice. */}
                 <Button
                     disabled={selectedTracks.length === 0}
                     onClick={handleAddToWanted}
@@ -303,9 +305,13 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
                 )}
             </Group>
 
-            {searchMutation.isSuccess && rankedCandidates.length === 0 && (
+            {searchMutation.isSuccess && rankedCandidates.length === 0 && searchMutation.data && (
                 <Text isMuted size="sm">
-                    {t('page.discovery.noSourcesFound')}
+                    {searchMutation.data.responseCount === 0
+                        ? t('page.discovery.noPeersFound')
+                        : t('page.discovery.peersNoMatch', {
+                              count: searchMutation.data.responseCount,
+                          })}
                 </Text>
             )}
 

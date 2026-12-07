@@ -8,6 +8,7 @@ import {
     DownloadCandidate,
     DownloadCandidateFile,
     DownloadQuery,
+    DownloadSearchResult,
     DownloadTask,
     DownloadTaskState,
     EnqueueResult,
@@ -72,6 +73,7 @@ type SlskdSearchResponse = {
 type SlskdSearchState = {
     id?: string;
     isComplete?: boolean;
+    responseCount?: number;
     responses?: SlskdSearchResponse[];
     state?: string;
 };
@@ -367,7 +369,7 @@ export const createSlskdBackend = (config: DownloadBackendConfig): DownloadBacke
         timeout: CONTROL_TIMEOUT_MS,
     });
 
-    const search = async (query: DownloadQuery): Promise<DownloadCandidate[]> => {
+    const search = async (query: DownloadQuery): Promise<DownloadSearchResult> => {
         try {
             const trackTitles = query.trackTitles ?? [];
             const searchId = randomUUID();
@@ -389,6 +391,7 @@ export const createSlskdBackend = (config: DownloadBackendConfig): DownloadBacke
             const deadline = Date.now() + SEARCH_POLL_TIMEOUT_MS;
             let isComplete = false;
             let responses: SlskdSearchResponse[] = [];
+            let responseCount = 0;
 
             while (!isComplete && Date.now() < deadline) {
                 await delay(SEARCH_POLL_INTERVAL_MS);
@@ -398,22 +401,37 @@ export const createSlskdBackend = (config: DownloadBackendConfig): DownloadBacke
                 });
 
                 responses = data?.responses ?? [];
+                // The search object counts peers the backend heard from; the
+                // responses array can be shorter because slskd filters it.
+                responseCount = data?.responseCount ?? responses.length;
                 isComplete = data?.isComplete === true;
             }
 
             if (!isComplete) {
                 // Partial results beat an empty panel, and slskd keeps collecting
                 // responses after the deadline, so this is a warn and not a throw.
+                // The count is the last one observed, so it is a lower bound.
                 log.warn('slskd search hit the polling deadline; returning partial results', {
-                    responseCount: responses.length,
+                    responseCount,
                     searchId,
                 });
             }
 
-            return scoreCandidates(
+            const candidates = scoreCandidates(
                 mapSearchResponses(responses, trackTitles, searchId),
                 trackTitles,
             );
+
+            // Cleanup runs here because this is the only place a fruitless search
+            // id exists: a search with no candidates carries its id nowhere else.
+            // No candidate can be enqueued from it, so no batch can refer to it.
+            if (candidates.length === 0) {
+                await cancelSearch(searchId).catch((error) => {
+                    log.warn('slskd search cleanup failed', { error: String(error) });
+                });
+            }
+
+            return { candidates, responseCount };
         } catch (error) {
             log.error('slskd search failed', { error: String(error) });
             throw error;

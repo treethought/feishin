@@ -9,6 +9,7 @@ import {
     DownloadBackendConfig,
     DownloadCandidate,
     DownloadQuery,
+    DownloadSearchResult,
     DownloadTask,
     EnqueueResult,
     MetadataProviderId,
@@ -64,7 +65,7 @@ const getPreview = (request: PreviewRequest): Promise<null | PreviewSource> =>
 const backendSearch = (
     config: DownloadBackendConfig,
     query: DownloadQuery,
-): Promise<DownloadCandidate[]> =>
+): Promise<DownloadSearchResult> =>
     ipcRenderer.invoke('discovery-backend-search', { config, query });
 
 const backendEnqueue = (

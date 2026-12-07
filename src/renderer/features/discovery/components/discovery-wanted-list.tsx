@@ -50,18 +50,25 @@ export const DiscoveryWantedList = ({ config }: DiscoveryWantedListProps) => {
             // A failed retry still counts: the row reports when the user last
             // tried, whether or not the backend answered.
             recordAttempt(entry.id);
-            toast.warn({ message: t('page.discovery.wantedRetryEmpty') });
+            toast.warn({ message: t('page.discovery.findSourcesFailed') });
         },
-        onSuccess: (candidates, entry) => {
+        onSuccess: (result, entry) => {
             recordAttempt(entry.id);
 
-            if (candidates.length === 0) {
-                toast.info({ message: t('page.discovery.wantedRetryEmpty') });
+            if (result.candidates.length === 0) {
+                toast.info({
+                    message:
+                        result.responseCount === 0
+                            ? t('page.discovery.wantedNoPeers')
+                            : t('page.discovery.wantedPeersNoMatch', {
+                                  count: result.responseCount,
+                              }),
+                });
                 return;
             }
 
             toast.success({
-                message: t('page.discovery.wantedRetryFound', { count: candidates.length }),
+                message: t('page.discovery.wantedRetryFound', { count: result.candidates.length }),
             });
         },
     });

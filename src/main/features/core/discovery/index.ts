@@ -11,6 +11,7 @@ import {
     DownloadBackendConfig,
     DownloadCandidate,
     DownloadQuery,
+    DownloadSearchResult,
     DownloadTask,
     EnqueueResult,
     MetadataProvider,
@@ -117,8 +118,10 @@ ipcMain.handle(
 
 ipcMain.handle(
     'discovery-backend-search',
-    (_event, args: { config: DownloadBackendConfig; query: DownloadQuery }) =>
-        backendFor(args.config).search(args.query),
+    (
+        _event,
+        args: { config: DownloadBackendConfig; query: DownloadQuery },
+    ): Promise<DownloadSearchResult> => backendFor(args.config).search(args.query),
 );
 
 ipcMain.handle(
