@@ -3,6 +3,7 @@ import axios from 'axios';
 import log from '/@/main/logger';
 import {
     DiscoveryAlbum,
+    DiscoveryAlbumDetails,
     DiscoveryArtist,
     DiscoveryContext,
     DiscoveryFeed,
@@ -536,6 +537,9 @@ const getRecommendations = async (context?: DiscoveryContext): Promise<Discovery
 };
 
 export const lastfmProvider: MetadataProvider = {
+    // Last.fm tags need the API key and this provider is unverified, so release
+    // metadata stays with the catalog provider instead.
+    getAlbumDetails: async (): Promise<DiscoveryAlbumDetails | null> => null,
     getAlbumTracks,
     getArtistAlbums,
     getFeeds,

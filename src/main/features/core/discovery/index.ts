@@ -91,6 +91,14 @@ ipcMain.handle(
 );
 
 ipcMain.handle(
+    'discovery-album-details',
+    (
+        _event,
+        args: { albumId: string; context?: DiscoveryContext; providerId: MetadataProviderId },
+    ) => providerFor(args.providerId).getAlbumDetails(args.albumId, args.context),
+);
+
+ipcMain.handle(
     'discovery-album-tracks',
     (
         _event,

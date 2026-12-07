@@ -57,6 +57,13 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
         ? album.providerId
         : TRACKLIST_PROVIDER_ID;
     const trackQuery = useQuery(discoveryQueries.albumTracks(trackProviderId, album.id, context));
+    // Same provider as the tracklist: the release behind a release group is what
+    // carries the label, catalog number, genres and format.
+    const detailsQuery = useQuery(
+        discoveryQueries.albumDetails(trackProviderId, album.id, context),
+    );
+
+    const details = detailsQuery.data ?? null;
 
     const { activeId, play, stop, unavailableIds } = usePreviewAudio();
 
@@ -66,6 +73,70 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
         durationMs: track.durationMs,
         title: track.title,
     });
+
+    /**
+     * A row with no value renders nothing at all: MusicBrainz has no genres for
+     * many older releases and no label for many digital-only ones, so an empty
+     * labelled row would be the common case rather than the exception.
+     */
+    const renderMetaRow = (label: string, value: null | string) =>
+        value ? (
+            <Group align="baseline" gap="xs" wrap="wrap">
+                <Text className={styles['meta-label']} isMuted size="xs">
+                    {label}
+                </Text>
+                <Text size="sm">{value}</Text>
+            </Group>
+        ) : null;
+
+    const renderAlbumDetails = () => {
+        const catalogNumbers = details?.catalogNumbers ?? [];
+        const formats = details?.formats ?? [];
+        const genres = details?.genres ?? [];
+        const labels = details?.labels ?? [];
+
+        // A catalog number is what identifies the pressing, so it follows the
+        // label it belongs to when there is one.
+        const labelValue = [
+            labels.join(', '),
+            catalogNumbers.length ? `(${catalogNumbers.join(', ')})` : '',
+        ]
+            .filter(Boolean)
+            .join(' ');
+
+        const hasDetails =
+            Boolean(details?.releaseDate) ||
+            labelValue.length > 0 ||
+            genres.length > 0 ||
+            formats.length > 0;
+
+        // Nothing known about this release means no metadata block at all.
+        if (!hasDetails) {
+            return null;
+        }
+
+        return (
+            <Stack gap="xs">
+                {renderMetaRow(t('page.discovery.releaseDate'), details?.releaseDate ?? null)}
+                {renderMetaRow(t('page.discovery.label'), labelValue)}
+                {genres.length > 0 && (
+                    <Group align="baseline" gap="xs" wrap="wrap">
+                        <Text className={styles['meta-label']} isMuted size="xs">
+                            {t('page.discovery.genres')}
+                        </Text>
+                        <Group gap="xs" wrap="wrap">
+                            {genres.map((genre) => (
+                                <Badge key={genre} size="xs">
+                                    {genre}
+                                </Badge>
+                            ))}
+                        </Group>
+                    </Group>
+                )}
+                {renderMetaRow(t('page.discovery.format'), formats.join(', '))}
+            </Stack>
+        );
+    };
 
     const renderTracks = () => {
         if (trackQuery.isPending) {
@@ -134,6 +205,7 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
                         )}
                         {album.primaryType && <Badge size="xs">{album.primaryType}</Badge>}
                     </Group>
+                    {renderAlbumDetails()}
                     <Button onClick={onClose} size="compact-sm" variant="subtle">
                         {t('page.discovery.close')}
                     </Button>

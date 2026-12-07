@@ -28,6 +28,8 @@ const identityFingerprint = (context?: DiscoveryContext) =>
  * so they have no server id and cannot live in the shared query keys.
  */
 export const discoveryKeys = {
+    albumDetails: (providerId: MetadataProviderId, albumId: string) =>
+        ['discovery', 'album-details', providerId, albumId] as const,
     albumSearch: (providerId: MetadataProviderId, query: string) =>
         ['discovery', 'album-search', providerId, query] as const,
     albumTracks: (providerId: MetadataProviderId, albumId: string) =>

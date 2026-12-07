@@ -2,6 +2,7 @@ import { ipcRenderer } from 'electron';
 
 import {
     DiscoveryAlbum,
+    DiscoveryAlbumDetails,
     DiscoveryArtist,
     DiscoveryContext,
     DiscoveryFeed,
@@ -40,6 +41,13 @@ const getArtistAlbums = (
     context?: DiscoveryContext,
 ): Promise<DiscoveryAlbum[]> =>
     ipcRenderer.invoke('discovery-artist-albums', { artistId, context, providerId });
+
+const getAlbumDetails = (
+    providerId: MetadataProviderId,
+    albumId: string,
+    context?: DiscoveryContext,
+): Promise<DiscoveryAlbumDetails | null> =>
+    ipcRenderer.invoke('discovery-album-details', { albumId, context, providerId });
 
 const getAlbumTracks = (
     providerId: MetadataProviderId,
@@ -108,6 +116,7 @@ export const discovery = {
     backendQueue,
     backendRemove,
     backendSearch,
+    getAlbumDetails,
     getAlbumTracks,
     getArtistAlbums,
     getFeeds,

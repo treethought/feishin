@@ -3,6 +3,7 @@ import { requestJson } from './shared';
 import log from '/@/main/logger';
 import {
     DiscoveryAlbum,
+    DiscoveryAlbumDetails,
     DiscoveryArtist,
     DiscoveryContext,
     DiscoveryFeed,
@@ -532,6 +533,9 @@ const getPlaylistFeeds = async (context?: DiscoveryContext): Promise<DiscoveryFe
 };
 
 export const listenbrainzProvider: MetadataProvider = {
+    // The catalog provider holds the release behind a release group, so the
+    // release metadata is not ListenBrainz's to answer.
+    getAlbumDetails: async (): Promise<DiscoveryAlbumDetails | null> => null,
     getAlbumTracks: async (): Promise<DiscoveryTrack[]> => [],
     getArtistAlbums,
     getFeeds,

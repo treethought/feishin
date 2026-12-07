@@ -58,6 +58,20 @@ export type DiscoveryAlbum = {
     year: null | string;
 };
 
+/**
+ * Release-level metadata that tells two pressings of one album apart: a search
+ * result only knows the title, so this comes from the release lookup behind the
+ * tracklist. Every list is empty rather than absent when the provider has no
+ * value, and a partial date is kept as the provider wrote it.
+ */
+export type DiscoveryAlbumDetails = {
+    catalogNumbers: string[];
+    formats: string[];
+    genres: string[];
+    labels: string[];
+    releaseDate: null | string;
+};
+
 export type DiscoveryArtist = {
     country: null | string;
     disambiguation: null | string;
@@ -202,6 +216,10 @@ export type EnqueueResult = {
  * `personal: false`.
  */
 export type MetadataProvider = {
+    getAlbumDetails: (
+        albumId: string,
+        context?: DiscoveryContext,
+    ) => Promise<DiscoveryAlbumDetails | null>;
     getAlbumTracks: (albumId: string, context?: DiscoveryContext) => Promise<DiscoveryTrack[]>;
     getArtistAlbums: (artistId: string, context?: DiscoveryContext) => Promise<DiscoveryAlbum[]>;
     getFeeds: (context?: DiscoveryContext) => Promise<DiscoveryFeed[]>;
