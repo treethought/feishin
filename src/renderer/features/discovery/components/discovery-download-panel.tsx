@@ -74,6 +74,7 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
     // library is asked about, and the peer the queue is watched for.
     const [downloadTarget, setDownloadTarget] = useState<null | {
         artist: string;
+        filenames: string[];
         peer: string;
         queuedAt: number;
         title: string;
@@ -118,6 +119,9 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
             if (result.enqueued > 0) {
                 setDownloadTarget({
                     artist: album.artist,
+                    // Peer identity is not transfer identity: the same peer keeps
+                    // handing out other files, so settling is tracked per file.
+                    filenames: [...chosenFilenames],
                     peer: candidate.username,
                     queuedAt: nowMs(),
                     title: album.title,
@@ -157,7 +161,11 @@ export const DiscoveryDownloadPanel = ({ album, tracks }: DiscoveryDownloadPanel
     const queueQuery = useQuery(discoveryQueries.downloadQueue(config));
 
     const peerTasks = downloadTarget
-        ? (queueQuery.data ?? []).filter((task) => task.username === downloadTarget.peer)
+        ? (queueQuery.data ?? []).filter(
+              (task) =>
+                  task.username === downloadTarget.peer &&
+                  downloadTarget.filenames.includes(task.filename),
+          )
         : [];
 
     // A queue response fetched before this enqueue cannot speak for these files,
