@@ -198,12 +198,32 @@ const toAlbum = (item: LastfmAlbum): DiscoveryAlbum | null => {
     };
 };
 
-const toAlbums = (items: LastfmAlbum[]): DiscoveryAlbum[] =>
-    items.flatMap((item) => {
-        const album = toAlbum(item);
+/**
+ * A chart can repeat an entry, and two albums without an mbid share one
+ * synthetic artist::title id, so a feed must drop repeats of an id.
+ */
+const dedupeById = (albums: DiscoveryAlbum[]): DiscoveryAlbum[] => {
+    const seen = new Set<string>();
 
-        return album ? [album] : [];
+    return albums.filter((album) => {
+        if (seen.has(album.id)) {
+            return false;
+        }
+
+        seen.add(album.id);
+
+        return true;
     });
+};
+
+const toAlbums = (items: LastfmAlbum[]): DiscoveryAlbum[] =>
+    dedupeById(
+        items.flatMap((item) => {
+            const album = toAlbum(item);
+
+            return album ? [album] : [];
+        }),
+    );
 
 const searchAlbums = async (
     query: string,

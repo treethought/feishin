@@ -1,5 +1,13 @@
+/*
+ * Root cause of the clipped header: with a basis of auto this item's height is
+ * its whole content height, so the page overflows, and the 65px PageHeader
+ * above it shrinks (its own overflow hidden zeroes its automatic minimum size)
+ * until the title and the search input are cut off. A zero basis leaves the
+ * header at full height and gives every spare pixel to this region, which
+ * scrolls.
+ */
 .content {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
     padding: var(--theme-spacing-md) var(--theme-spacing-xl) var(--theme-spacing-xl);
     overflow-y: auto;

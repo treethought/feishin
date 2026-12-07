@@ -147,12 +147,33 @@ const toItems = (payload: unknown): ListenBrainzReleaseItem[] => {
     return [];
 };
 
-const toAlbums = (payload: unknown): DiscoveryAlbum[] =>
-    toItems(payload).flatMap((item) => {
-        const album = toAlbum(item);
+/**
+ * fresh-releases lists releases rather than release groups, and every release of
+ * one group maps to the same album id, so a feed must drop the repeats or two
+ * cards in one row share a React key.
+ */
+const dedupeById = (albums: DiscoveryAlbum[]): DiscoveryAlbum[] => {
+    const seen = new Set<string>();
 
-        return album ? [album] : [];
+    return albums.filter((album) => {
+        if (seen.has(album.id)) {
+            return false;
+        }
+
+        seen.add(album.id);
+
+        return true;
     });
+};
+
+const toAlbums = (payload: unknown): DiscoveryAlbum[] =>
+    dedupeById(
+        toItems(payload).flatMap((item) => {
+            const album = toAlbum(item);
+
+            return album ? [album] : [];
+        }),
+    );
 
 const toRecommendedAlbum = (record: ListenBrainzRecordingMetadata): DiscoveryAlbum | null => {
     const release = record.release;

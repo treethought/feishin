@@ -10,6 +10,7 @@ import {
 } from '/@/renderer/features/discovery/api/discovery-api';
 import { DiscoveryDownloadPanel } from '/@/renderer/features/discovery/components/discovery-download-panel';
 import { DiscoveryPreviewButton } from '/@/renderer/features/discovery/components/discovery-preview-button';
+import { usePlayerMuted, usePlayerVolume } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
@@ -98,6 +99,22 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
     const [playingTrackId, setPlayingTrackId] = useState<null | string>(null);
     const [unavailableTrackIds, setUnavailableTrackIds] = useState<string[]>([]);
 
+    const volume = usePlayerVolume();
+    const muted = usePlayerMuted();
+
+    // The app's level lives in the player store and this element is outside that
+    // engine, so it has to be applied here and followed while a clip plays.
+    useEffect(() => {
+        const audio = audioRef.current;
+
+        if (!audio) {
+            return;
+        }
+
+        audio.muted = muted;
+        audio.volume = volume / 100;
+    }, [muted, volume]);
+
     const resetAudio = useCallback((audio: HTMLAudioElement) => {
         audio.pause();
         audio.removeAttribute('src');
@@ -174,6 +191,8 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
 
             resetAudio(audio);
             audio.src = source.url;
+            audio.muted = muted;
+            audio.volume = volume / 100;
 
             try {
                 await audio.play();
@@ -183,7 +202,7 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
                 markUnavailable(trackId);
             }
         },
-        [markUnavailable, queryClient, resetAudio],
+        [markUnavailable, muted, queryClient, resetAudio, volume],
     );
 
     const handleAudioEnded = useCallback(() => {
