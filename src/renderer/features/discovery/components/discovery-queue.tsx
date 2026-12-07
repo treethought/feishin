@@ -1,6 +1,7 @@
 import { openConfirmModal } from '@mantine/modals';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './discovery-queue.module.css';
@@ -28,6 +29,11 @@ import { DownloadBackendConfig, DownloadTask } from '/@/shared/types/discovery-t
 
 const QUEUE_PLACEHOLDER_COUNT = 3;
 
+/** Past this many completions in one poll, a single toast names the count. */
+const MAX_NAMED_COMPLETIONS = 3;
+
+const TOAST_FILENAME_LIMIT = 60;
+
 const STATE_LABELS: Record<DownloadTask['state'], string> = {
     cancelled: 'page.discovery.state.cancelled',
     completed: 'page.discovery.state.completed',
@@ -50,6 +56,70 @@ const taskRef = (task: DownloadTask): Pick<DownloadTask, 'taskId' | 'username'> 
     username: task.username,
 });
 
+const truncateFilename = (filename: string) =>
+    filename.length > TOAST_FILENAME_LIMIT
+        ? `${filename.slice(0, TOAST_FILENAME_LIMIT - 1)}…`
+        : filename;
+
+/**
+ * Announces transfers that finish while this page is open. The queue only polls
+ * while something is in flight, so a transition is observable here only during
+ * that window, which is the scope this announcement is meant to cover.
+ */
+const useCompletedTransferToasts = (tasks: DownloadTask[] | undefined) => {
+    const { t } = useTranslation();
+    const lastStates = useRef(new Map<string, DownloadTask['state']>());
+    const announced = useRef(new Set<string>());
+
+    useEffect(() => {
+        const current = tasks ?? [];
+
+        const finished = current.filter((task) => {
+            const previous = lastStates.current.get(task.taskId);
+            // The first sighting of a task is recorded silently, so opening the
+            // page does not announce transfers that already finished.
+            if (previous === undefined || previous === 'completed') {
+                return false;
+            }
+
+            return task.state === 'completed' && !announced.current.has(task.taskId);
+        });
+
+        // Rebuilding from this response drops the entries of tasks that left the
+        // queue, so the refs stay no larger than the queue itself.
+        const present = new Set(current.map((task) => task.taskId));
+        lastStates.current = new Map(current.map((task) => [task.taskId, task.state]));
+        for (const taskId of announced.current) {
+            if (!present.has(taskId)) {
+                announced.current.delete(taskId);
+            }
+        }
+
+        if (finished.length === 0) {
+            return;
+        }
+
+        for (const task of finished) {
+            announced.current.add(task.taskId);
+        }
+
+        if (finished.length > MAX_NAMED_COMPLETIONS) {
+            toast.success({
+                message: t('page.discovery.completeMany', { count: finished.length }),
+            });
+            return;
+        }
+
+        for (const task of finished) {
+            toast.success({
+                message: t('page.discovery.complete', {
+                    filename: truncateFilename(task.filename),
+                }),
+            });
+        }
+    }, [t, tasks]);
+};
+
 interface DiscoveryQueueProps {
     config: DownloadBackendConfig;
 }
@@ -58,6 +128,8 @@ export const DiscoveryQueue = ({ config }: DiscoveryQueueProps) => {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const queueQuery = useQuery(discoveryQueries.downloadQueue(config));
+
+    useCompletedTransferToasts(queueQuery.data);
 
     const invalidateQueue = () =>
         queryClient.invalidateQueries({ queryKey: discoveryKeys.downloadQueue(config) });

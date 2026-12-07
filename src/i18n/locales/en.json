@@ -492,6 +492,8 @@
             "clearCompletedFailed": "Could not clear the completed transfers",
             "clearCompletedTitle": "Clear completed transfers",
             "close": "Close",
+            "complete": "{{filename}} finished downloading",
+            "completeMany": "{{count}} downloads finished",
             "desktopOnly": "Discovery requires the desktop app",
             "disabled": "Discovery is disabled in settings",
             "downloadSelected": "Download {{count}} selected",
