@@ -85,11 +85,21 @@ const backendCancel = (
 const backendCancelSearch = (config: DownloadBackendConfig, searchId: string): Promise<void> =>
     ipcRenderer.invoke('discovery-backend-cancel-search', { config, searchId });
 
+const backendClearCompleted = (config: DownloadBackendConfig): Promise<void> =>
+    ipcRenderer.invoke('discovery-backend-clear-completed', { config });
+
+const backendRemove = (
+    config: DownloadBackendConfig,
+    task: Pick<DownloadTask, 'taskId' | 'username'>,
+): Promise<void> => ipcRenderer.invoke('discovery-backend-remove', { config, task });
+
 export const discovery = {
     backendCancel,
     backendCancelSearch,
+    backendClearCompleted,
     backendEnqueue,
     backendQueue,
+    backendRemove,
     backendSearch,
     getAlbumTracks,
     getArtistAlbums,

@@ -105,15 +105,19 @@ export type DiscoveryTrack = {
 
 /**
  * The download side is deliberately narrow: search for a release, enqueue the
- * files the user kept, watch the queue, and cancel. Nothing here touches the
- * filesystem or the music server.
+ * files the user kept, watch the queue, and cancel or drop a transfer. Nothing
+ * here touches the filesystem or the music server, so `remove` and
+ * `clearCompleted` drop queue records on the backend and never delete files
+ * already written to disk.
  */
 export type DownloadBackend = {
     cancel: (task: Pick<DownloadTask, 'taskId' | 'username'>) => Promise<void>;
     cancelSearch: (searchId: string) => Promise<void>;
+    clearCompleted: () => Promise<void>;
     enqueue: (candidate: DownloadCandidate, filenames: string[]) => Promise<EnqueueResult>;
     getQueue: () => Promise<DownloadTask[]>;
     id: DownloadBackendId;
+    remove: (task: Pick<DownloadTask, 'taskId' | 'username'>) => Promise<void>;
     search: (query: DownloadQuery) => Promise<DownloadCandidate[]>;
 };
 

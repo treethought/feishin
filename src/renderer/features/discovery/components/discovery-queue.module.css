@@ -1,3 +1,17 @@
+.header {
+    padding-bottom: var(--theme-spacing-xs);
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.task-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-xs);
+    min-width: 0;
+    background: var(--theme-colors-surface);
+    border-radius: var(--theme-radius-md);
+}
+
 .task-main {
     flex: 1 1 auto;
     min-width: 0;
@@ -6,4 +20,39 @@
 .progress {
     flex: 1 1 auto;
     min-width: 4rem;
+}
+
+.task-percent {
+    flex: 0 0 auto;
+    min-width: 3rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.task-state {
+    flex: 0 0 auto;
+    font-weight: 600;
+    text-transform: none;
+}
+
+.task-state.state-completed {
+    color: var(--theme-colors-state-success);
+}
+
+.task-state.state-downloading {
+    color: var(--theme-colors-state-info);
+}
+
+.task-state.state-errored {
+    color: var(--theme-colors-state-error);
+}
+
+.task-state.state-cancelled,
+.task-state.state-queued {
+    color: var(--theme-colors-foreground-muted);
+}
+
+.empty {
+    min-height: 7rem;
+    border-style: dashed;
 }

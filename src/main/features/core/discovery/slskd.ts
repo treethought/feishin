@@ -530,6 +530,47 @@ export const createSlskdBackend = (config: DownloadBackendConfig): DownloadBacke
         }
     };
 
+    /**
+     * `cancel` keeps the queue record; the same path with `remove=true` is the
+     * only difference between stopping a transfer and dropping its record.
+     */
+    const remove = async (task: Pick<DownloadTask, 'taskId' | 'username'>): Promise<void> => {
+        try {
+            const response = await client.delete(
+                `/transfers/downloads/${encodeURIComponent(task.username)}/${encodeURIComponent(
+                    task.taskId,
+                )}`,
+                { params: { remove: true }, validateStatus: () => true },
+            );
+
+            if (response.status === 404 || response.status < 300) {
+                return;
+            }
+
+            throw new Error(`slskd could not remove that transfer (${response.status}).`);
+        } catch (error) {
+            log.error('slskd remove failed', { error: String(error) });
+            throw error;
+        }
+    };
+
+    const clearCompleted = async (): Promise<void> => {
+        try {
+            const response = await client.delete('/transfers/downloads/all/completed', {
+                validateStatus: () => true,
+            });
+
+            if (response.status === 404 || response.status < 300) {
+                return;
+            }
+
+            throw new Error(`slskd could not clear the completed transfers (${response.status}).`);
+        } catch (error) {
+            log.error('slskd clear completed failed', { error: String(error) });
+            throw error;
+        }
+    };
+
     const cancelSearch = async (searchId: string): Promise<void> => {
         try {
             const response = await client.delete(`/searches/${encodeURIComponent(searchId)}`, {
@@ -550,9 +591,11 @@ export const createSlskdBackend = (config: DownloadBackendConfig): DownloadBacke
     return {
         cancel,
         cancelSearch,
+        clearCompleted,
         enqueue,
         getQueue,
         id: 'slskd',
+        remove,
         search,
     };
 };

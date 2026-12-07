@@ -1,4 +1,6 @@
+import { openConfirmModal } from '@mantine/modals';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 
 import styles from './discovery-queue.module.css';
@@ -9,14 +11,19 @@ import {
     isTerminalTaskState,
 } from '/@/renderer/features/discovery/api/discovery-api';
 import { discoveryKeys } from '/@/renderer/features/discovery/api/query-keys';
+import { formatSizeString } from '/@/renderer/utils/format';
 import { logger } from '/@/renderer/utils/logger';
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
+import { Paper } from '/@/shared/components/paper/paper';
 import { Progress } from '/@/shared/components/progress/progress';
 import { Skeleton } from '/@/shared/components/skeleton/skeleton';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
+import { toast } from '/@/shared/components/toast/toast';
 import { DownloadBackendConfig, DownloadTask } from '/@/shared/types/discovery-types';
 
 const QUEUE_PLACEHOLDER_COUNT = 3;
@@ -29,6 +36,20 @@ const STATE_LABELS: Record<DownloadTask['state'], string> = {
     queued: 'page.discovery.state.queued',
 };
 
+const STATE_CLASSES: Record<DownloadTask['state'], string> = {
+    cancelled: styles['state-cancelled'],
+    completed: styles['state-completed'],
+    downloading: styles['state-downloading'],
+    errored: styles['state-errored'],
+    queued: styles['state-queued'],
+};
+
+/** Both mutations only need these two fields to address a transfer on the backend. */
+const taskRef = (task: DownloadTask): Pick<DownloadTask, 'taskId' | 'username'> => ({
+    taskId: task.taskId,
+    username: task.username,
+});
+
 interface DiscoveryQueueProps {
     config: DownloadBackendConfig;
 }
@@ -38,18 +59,32 @@ export const DiscoveryQueue = ({ config }: DiscoveryQueueProps) => {
     const queryClient = useQueryClient();
     const queueQuery = useQuery(discoveryQueries.downloadQueue(config));
 
+    const invalidateQueue = () =>
+        queryClient.invalidateQueries({ queryKey: discoveryKeys.downloadQueue(config) });
+
+    const reportFailure = (message: string, error: unknown) => {
+        logger.error(message, { error: String(error) });
+        toast.error({ message });
+    };
+
     const cancelMutation = useMutation({
         mutationFn: (task: DownloadTask) =>
-            getDiscoveryBridge().backendCancel(config, {
-                taskId: task.taskId,
-                username: task.username,
-            }),
-        onError: (error) => {
-            logger.error('discovery backend cancel failed', { error: String(error) });
-        },
-        onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: discoveryKeys.downloadQueue(config) });
-        },
+            getDiscoveryBridge().backendCancel(config, taskRef(task)),
+        onError: (error) => reportFailure(t('page.discovery.cancelFailed'), error),
+        onSuccess: invalidateQueue,
+    });
+
+    const clearCompletedMutation = useMutation({
+        mutationFn: () => getDiscoveryBridge().backendClearCompleted(config),
+        onError: (error) => reportFailure(t('page.discovery.clearCompletedFailed'), error),
+        onSuccess: invalidateQueue,
+    });
+
+    const removeMutation = useMutation({
+        mutationFn: (task: DownloadTask) =>
+            getDiscoveryBridge().backendRemove(config, taskRef(task)),
+        onError: (error) => reportFailure(t('page.discovery.removeFailed'), error),
+        onSuccess: invalidateQueue,
     });
 
     // The queue query is disabled without a configured backend, so there is
@@ -58,12 +93,98 @@ export const DiscoveryQueue = ({ config }: DiscoveryQueueProps) => {
         return null;
     }
 
+    const tasks = queueQuery.data ?? [];
+    const hasTerminalTask = tasks.some((task) => isTerminalTaskState(task.state));
+    const isBusy =
+        cancelMutation.isPending || clearCompletedMutation.isPending || removeMutation.isPending;
+
+    const confirmClearCompleted = () => {
+        // Clearing drops queue records on slskd; it cannot touch files that the
+        // backend already finished writing, so the confirmation says so.
+        openConfirmModal({
+            centered: true,
+            children: <Text size="sm">{t('page.discovery.clearCompletedConfirm')}</Text>,
+            confirmProps: { color: 'red' },
+            labels: {
+                cancel: t('common.cancel'),
+                confirm: t('page.discovery.clearCompleted'),
+            },
+            onConfirm: () => clearCompletedMutation.mutate(),
+            title: t('page.discovery.clearCompletedTitle'),
+        });
+    };
+
+    const renderTask = (task: DownloadTask) => {
+        const isTerminal = isTerminalTaskState(task.state);
+        const isCancelling =
+            cancelMutation.isPending && cancelMutation.variables?.taskId === task.taskId;
+        const isRemoving =
+            removeMutation.isPending && removeMutation.variables?.taskId === task.taskId;
+
+        return (
+            <Paper className={styles['task-card']} key={task.taskId} p="sm" withBorder>
+                <Group align="flex-start" gap="md" wrap="nowrap">
+                    <Stack className={styles['task-main']} gap="xs">
+                        <Text overflow="hidden" size="sm">
+                            {task.filename}
+                        </Text>
+                        <Text isMuted overflow="hidden" size="xs">
+                            {t('page.discovery.queueMeta', {
+                                size: formatSizeString(task.size),
+                                username: task.username,
+                            })}
+                        </Text>
+                        <Group gap="sm" wrap="nowrap">
+                            <Progress className={styles.progress} size="sm" value={task.percent} />
+                            <Text className={styles['task-percent']} isMuted size="xs">
+                                {t('page.discovery.percent', {
+                                    percent: Math.round(task.percent),
+                                })}
+                            </Text>
+                        </Group>
+                        {task.error && <Text size="xs">{task.error}</Text>}
+                    </Stack>
+                    <Stack align="flex-end" gap="xs">
+                        <Badge
+                            className={clsx(styles['task-state'], STATE_CLASSES[task.state])}
+                            size="xs"
+                        >
+                            {t(STATE_LABELS[task.state])}
+                        </Badge>
+                        {isTerminal ? (
+                            <ActionIcon
+                                aria-label={t('page.discovery.remove')}
+                                disabled={isBusy}
+                                icon="delete"
+                                loading={isRemoving}
+                                onClick={() => removeMutation.mutate(task)}
+                                size="compact-xs"
+                                tooltip={{ label: t('page.discovery.removeTooltip') }}
+                                variant="subtle"
+                            />
+                        ) : (
+                            <Button
+                                disabled={isBusy}
+                                loading={isCancelling}
+                                onClick={() => cancelMutation.mutate(task)}
+                                size="compact-xs"
+                                variant="subtle"
+                            >
+                                {t('page.discovery.cancel')}
+                            </Button>
+                        )}
+                    </Stack>
+                </Group>
+            </Paper>
+        );
+    };
+
     const renderQueue = () => {
         if (queueQuery.isPending) {
             return (
                 <Stack gap="xs">
                     {Array.from({ length: QUEUE_PLACEHOLDER_COUNT }, (_, index) => (
-                        <Skeleton height="2rem" key={`queue-skeleton-${index}`} />
+                        <Skeleton height="4rem" key={`queue-skeleton-${index}`} />
                     ))}
                 </Stack>
             );
@@ -73,58 +194,43 @@ export const DiscoveryQueue = ({ config }: DiscoveryQueueProps) => {
             return <Text size="sm">{t('page.discovery.queueFailed')}</Text>;
         }
 
-        if (queueQuery.data.length === 0) {
+        if (tasks.length === 0) {
             return (
-                <Text isMuted size="sm">
-                    {t('page.discovery.queueEmpty')}
-                </Text>
+                <Paper className={styles.empty} p="lg" withBorder>
+                    <Stack align="center" gap="xs">
+                        <Icon color="muted" icon="download" size="lg" />
+                        <Text isMuted size="sm">
+                            {t('page.discovery.queueEmpty')}
+                        </Text>
+                    </Stack>
+                </Paper>
             );
         }
 
-        return (
-            <Stack gap="sm">
-                {queueQuery.data.map((task) => (
-                    <Group gap="sm" key={task.taskId} wrap="nowrap">
-                        <Stack className={styles['task-main']} gap="xs">
-                            <Text overflow="hidden" size="sm">
-                                {task.filename}
-                            </Text>
-                            <Text isMuted size="xs">
-                                {task.username}
-                            </Text>
-                            <Group gap="sm" wrap="nowrap">
-                                <Progress className={styles.progress} value={task.percent} />
-                                <Text isMuted size="xs">
-                                    {t('page.discovery.percent', {
-                                        percent: Math.round(task.percent),
-                                    })}
-                                </Text>
-                            </Group>
-                            {task.error && <Text size="xs">{task.error}</Text>}
-                        </Stack>
-                        <Badge size="xs">{t(STATE_LABELS[task.state])}</Badge>
-                        {!isTerminalTaskState(task.state) && (
-                            <Button
-                                loading={
-                                    cancelMutation.isPending &&
-                                    cancelMutation.variables?.taskId === task.taskId
-                                }
-                                onClick={() => cancelMutation.mutate(task)}
-                                size="compact-xs"
-                                variant="subtle"
-                            >
-                                {t('page.discovery.cancel')}
-                            </Button>
-                        )}
-                    </Group>
-                ))}
-            </Stack>
-        );
+        return <Stack gap="sm">{tasks.map(renderTask)}</Stack>;
     };
 
     return (
-        <Stack gap="xs">
-            <Text fw={600}>{t('page.discovery.downloads')}</Text>
+        <Stack gap="md">
+            <Group className={styles.header} gap="sm" justify="space-between" wrap="nowrap">
+                <Group gap="sm" wrap="nowrap">
+                    <Text fw={600}>{t('page.discovery.downloads')}</Text>
+                    <Text isMuted size="xs">
+                        {t('page.discovery.queueTotal', { total: tasks.length })}
+                    </Text>
+                </Group>
+                {hasTerminalTask && (
+                    <Button
+                        disabled={isBusy}
+                        loading={clearCompletedMutation.isPending}
+                        onClick={confirmClearCompleted}
+                        size="compact-sm"
+                        variant="default"
+                    >
+                        {t('page.discovery.clearCompleted')}
+                    </Button>
+                )}
+            </Group>
             {renderQueue()}
         </Stack>
     );

@@ -155,3 +155,19 @@ ipcMain.handle(
     (_event, args: { config: DownloadBackendConfig; searchId: string }) =>
         backendFor(args.config).cancelSearch(args.searchId),
 );
+
+ipcMain.handle(
+    'discovery-backend-remove',
+    (
+        _event,
+        args: {
+            config: DownloadBackendConfig;
+            task: Pick<DownloadTask, 'taskId' | 'username'>;
+        },
+    ) => backendFor(args.config).remove(args.task),
+);
+
+ipcMain.handle(
+    'discovery-backend-clear-completed',
+    (_event, args: { config: DownloadBackendConfig }) => backendFor(args.config).clearCompleted(),
+);

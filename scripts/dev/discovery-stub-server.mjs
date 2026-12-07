@@ -19,6 +19,9 @@
  *
  *   DISCOVERY_STUB_PORT     listening port, default 5180
  *   DISCOVERY_STUB_API_KEY  required `X-API-Key` value, default `stub-key`
+ *   DISCOVERY_STUB_TRANSFER_WINDOW_MS  how long a seeded transfer takes to reach
+ *                          100%, default 90000; lower it to exercise the
+ *                          completed-transfer routes without waiting
  *
  * What it fakes (every route requires the `X-API-Key` header):
  *
@@ -27,7 +30,8 @@
  *   GET    /api/v0/searches/:id/responses      the fixtures on their own
  *   POST   /api/v0/transfers/downloads/batches 201, no failures
  *   GET    /api/v0/transfers/downloads         transfers that progress with wall time
- *   DELETE /api/v0/transfers/downloads/:u/:id  204
+ *   DELETE /api/v0/transfers/downloads/:u/:id  cancels and keeps the record; `?remove=true` drops it (204)
+ *   DELETE /api/v0/transfers/downloads/all/completed  drops every finished transfer (204)
  *   DELETE /api/v0/searches/:id                204
  *
  * Fixtures: two deterministic peers offering Portishead - Dummy (1994).
@@ -46,7 +50,7 @@ const API_PREFIX = '/api/v0';
 const SEARCH_TIMEOUT_SECONDS = 15;
 
 /** How long a seeded transfer takes to reach 100%, in wall-clock milliseconds. */
-const TRANSFER_WINDOW_MS = 90_000;
+const TRANSFER_WINDOW_MS = Number(process.env.DISCOVERY_STUB_TRANSFER_WINDOW_MS ?? 90_000);
 const TRANSFER_STAGGER_MS = 5_000;
 
 const startedAt = Date.now();
@@ -187,7 +191,7 @@ const stateFor = (percent) => {
 const percentToBytes = (percent, size) => Math.round((percent / 100) * size);
 
 const transferOf = (entry, index) => {
-    const percent = percentFor(index);
+    const percent = entry.cancelled ? 0 : percentFor(index);
 
     return {
         averageSpeed: percent > 0 && percent < 100 ? 1_200_000 : 0,
@@ -199,7 +203,7 @@ const transferOf = (entry, index) => {
         percentComplete: percent,
         size: entry.size,
         startOffset: 0,
-        state: stateFor(percent),
+        state: entry.cancelled ? 'Cancelled, Local' : stateFor(percent),
     };
 };
 
@@ -265,6 +269,11 @@ const sendJson = (res, status, body) => {
 const sendEmpty = (res, status) => {
     res.writeHead(status);
     res.end();
+};
+
+/** Printed for every DELETE so the caller can see the method, path and query it sent. */
+const logRequest = (req, status, note) => {
+    console.log(`[stub] ${req.method} ${req.url} -> ${status}${note ? ` (${note})` : ''}`);
 };
 
 const readBody = (req) =>
@@ -426,18 +435,45 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        if (path === `${API_PREFIX}/transfers/downloads/all/completed` && method === 'DELETE') {
+            const before = transfers.length;
+
+            // Indexes shift as entries are dropped, so walk backwards.
+            for (let index = transfers.length - 1; index >= 0; index -= 1) {
+                if (!transfers[index].cancelled && percentFor(index) >= 100) {
+                    transfers.splice(index, 1);
+                }
+            }
+
+            logRequest(req, 204, `cleared ${before - transfers.length} transfer(s)`);
+            sendEmpty(res, 204);
+            return;
+        }
+
         if (cancelMatch && method === 'DELETE') {
             const username = decodeURIComponent(cancelMatch[1]);
             const taskId = decodeURIComponent(cancelMatch[2]);
-            const index = transfers.findIndex(
-                (entry) => entry.username === username && entry.id === taskId,
+            const remove = url.searchParams.get('remove') === 'true';
+            const entry = transfers.find(
+                (candidate) => candidate.username === username && candidate.id === taskId,
             );
 
-            if (index >= 0) {
-                transfers.splice(index, 1);
+            if (entry) {
+                if (remove) {
+                    transfers.splice(transfers.indexOf(entry), 1);
+                } else {
+                    entry.cancelled = true;
+                }
+
+                logRequest(req, 204, `remove=${remove}`);
+                sendEmpty(res, 204);
+                return;
             }
 
-            sendEmpty(res, 204);
+            // slskd answers 404 for a transfer it no longer holds, which is the
+            // case the adapter treats as already done.
+            logRequest(req, 404, `remove=${remove} (no such transfer)`);
+            sendJson(res, 404, { error: `transfer ${taskId} of ${username} not found` });
             return;
         }
 
