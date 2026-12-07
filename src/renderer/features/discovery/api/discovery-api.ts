@@ -57,18 +57,13 @@ const isBackendConfigured = (config: DownloadBackendConfig) =>
     Boolean(config.baseUrl && config.apiKey);
 
 export const discoveryQueries = {
-    albumDetails: (providerId: MetadataProviderId, albumId: string, context?: DiscoveryContext) =>
+    albumDetail: (providerId: MetadataProviderId, albumId: string, context?: DiscoveryContext) =>
         queryOptions({
             // Only a provider with a catalog holds the release behind a release
-            // group, so the others are never asked for its metadata.
+            // group, so the others are never asked for its metadata or tracklist.
             enabled: hasCapability(providerId, 'catalog'),
-            queryFn: () => getDiscoveryBridge().getAlbumDetails(providerId, albumId, context),
-            queryKey: discoveryKeys.albumDetails(providerId, albumId),
-        }),
-    albumTracks: (providerId: MetadataProviderId, albumId: string, context?: DiscoveryContext) =>
-        queryOptions({
-            queryFn: () => getDiscoveryBridge().getAlbumTracks(providerId, albumId, context),
-            queryKey: discoveryKeys.albumTracks(providerId, albumId),
+            queryFn: () => getDiscoveryBridge().getAlbumDetail(providerId, albumId, context),
+            queryKey: discoveryKeys.albumDetail(providerId, albumId),
         }),
     artistAlbums: (providerId: MetadataProviderId, artistId: string, context?: DiscoveryContext) =>
         queryOptions({

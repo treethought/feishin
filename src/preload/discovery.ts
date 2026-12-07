@@ -42,19 +42,12 @@ const getArtistAlbums = (
 ): Promise<DiscoveryAlbum[]> =>
     ipcRenderer.invoke('discovery-artist-albums', { artistId, context, providerId });
 
-const getAlbumDetails = (
+const getAlbumDetail = (
     providerId: MetadataProviderId,
     albumId: string,
     context?: DiscoveryContext,
-): Promise<DiscoveryAlbumDetails | null> =>
-    ipcRenderer.invoke('discovery-album-details', { albumId, context, providerId });
-
-const getAlbumTracks = (
-    providerId: MetadataProviderId,
-    albumId: string,
-    context?: DiscoveryContext,
-): Promise<DiscoveryTrack[]> =>
-    ipcRenderer.invoke('discovery-album-tracks', { albumId, context, providerId });
+): Promise<null | { details: DiscoveryAlbumDetails; tracks: DiscoveryTrack[] }> =>
+    ipcRenderer.invoke('discovery-album-detail', { albumId, context, providerId });
 
 const getFeeds = (
     providerId: MetadataProviderId,
@@ -116,8 +109,7 @@ export const discovery = {
     backendQueue,
     backendRemove,
     backendSearch,
-    getAlbumDetails,
-    getAlbumTracks,
+    getAlbumDetail,
     getArtistAlbums,
     getFeeds,
     getPlaylistFeeds,

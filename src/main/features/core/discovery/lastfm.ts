@@ -52,14 +52,17 @@ const IMAGE_SIZES = ['extralarge', 'large'];
 
 const ALBUM_PAGE_BASE = 'https://www.last.fm/music/';
 
-/** MusicBrainz release-group mids are the only ids Last.fm returns that are UUIDs. */
-const MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Synthetic ids join the two halves with `::` because neither an artist name nor
  * an album title can contain an encoded `:` pair after `encodeURIComponent`.
  */
 const SYNTHETIC_ID_SEPARATOR = '::';
+
+/**
+ * MusicBrainz mints ids as UUIDs, so an id of that shape is looked up as an
+ * mbid instead of as one of the synthetic artist::title ids.
+ */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type LastfmAlbum = {
     artist?: string | { name?: string };
@@ -71,8 +74,6 @@ type LastfmAlbum = {
 type LastfmAlbumInfo = {
     album?: {
         artist?: string;
-        mbid?: string;
-        name?: string;
         tracks?: { track?: LastfmTrack | LastfmTrack[] };
     };
 };
@@ -135,14 +136,6 @@ const toArray = <T>(value: T | T[] | undefined): T[] => {
     return Array.isArray(value) ? value : [value];
 };
 
-const decodeSegment = (value: string): string => {
-    try {
-        return decodeURIComponent(value);
-    } catch {
-        return value;
-    }
-};
-
 const toCoverUrl = (images?: LastfmImage[]): null | string => {
     for (const size of IMAGE_SIZES) {
         const url = images?.find((image) => image.size === size)?.['#text']?.trim();
@@ -170,6 +163,27 @@ const toAlbumPageUrl = (artist: string, title: string): null | string => {
 
 const toAlbumId = (mbid: string | undefined, artist: string, title: string): string =>
     mbid?.trim() ? mbid.trim() : toSyntheticAlbumId(artist, title);
+
+/**
+ * `album.getInfo` accepts either an mbid or an artist and an album name, and a
+ * synthetic id carries both of the latter encoded.
+ */
+const toAlbumInfoParams = (albumId: string): LastfmParams | null => {
+    if (UUID_PATTERN.test(albumId)) {
+        return { mbid: albumId };
+    }
+
+    const separatorIndex = albumId.indexOf(SYNTHETIC_ID_SEPARATOR);
+
+    if (separatorIndex < 0) {
+        return null;
+    }
+
+    const artist = decodeURIComponent(albumId.slice(0, separatorIndex));
+    const album = decodeURIComponent(albumId.slice(separatorIndex + SYNTHETIC_ID_SEPARATOR.length));
+
+    return artist && album ? { album, artist } : null;
+};
 
 const toAlbum = (item: LastfmAlbum): DiscoveryAlbum | null => {
     const title = item.name?.trim();
@@ -225,6 +239,50 @@ const toAlbums = (items: LastfmAlbum[]): DiscoveryAlbum[] =>
             return album ? [album] : [];
         }),
     );
+
+/**
+ * Last.fm tag data needs the API key and is not fetched here, so the release
+ * metadata is empty rather than absent.
+ */
+const emptyDetails = (): DiscoveryAlbumDetails => ({
+    catalogNumbers: [],
+    formats: [],
+    genres: [],
+    labels: [],
+    releaseDate: null,
+});
+
+const toTracks = (album: LastfmAlbumInfo['album'], albumId: string): DiscoveryTrack[] => {
+    const albumArtist = album?.artist?.trim() || null;
+
+    return toArray(album?.tracks?.track).flatMap((track, index) => {
+        const title = track.name?.trim();
+
+        if (!title) {
+            return [];
+        }
+
+        const rank = Number(track['@attr']?.rank);
+        const position = Number.isFinite(rank) && rank > 0 ? rank : index + 1;
+        // `duration` arrives as seconds and is the string '0' when Last.fm has
+        // no length for the track.
+        const durationSec = Number(track.duration);
+        const mbid = track.mbid?.trim();
+
+        return [
+            {
+                artist: albumArtist,
+                // album.getInfo returns a flat tracklist with no disc numbers.
+                discNumber: 1,
+                durationMs:
+                    Number.isFinite(durationSec) && durationSec > 0 ? durationSec * 1000 : null,
+                id: mbid || `${albumId}#${position}`,
+                position,
+                title,
+            },
+        ];
+    });
+};
 
 const searchAlbums = async (
     query: string,
@@ -317,83 +375,6 @@ const getArtistAlbums = async (
         return toAlbums(toArray(data?.topalbums?.album));
     } catch (error) {
         log.warn('Last.fm artist albums failed', { error: String(error) });
-
-        return [];
-    }
-};
-
-/**
- * An album id is either a MusicBrainz release-group mbid or the synthetic
- * `artist::title` pair, and `album.getInfo` needs a different parameter for
- * each.
- */
-const toAlbumInfoParams = (albumId: string): LastfmParams => {
-    if (MBID_PATTERN.test(albumId)) {
-        return { mbid: albumId };
-    }
-
-    const [encodedArtist, encodedTitle] = albumId.split(SYNTHETIC_ID_SEPARATOR);
-
-    return {
-        album: decodeSegment(encodedTitle ?? ''),
-        artist: decodeSegment(encodedArtist ?? ''),
-    };
-};
-
-const toDurationMs = (duration: LastfmTrack['duration']): null | number => {
-    const seconds = Number(duration);
-
-    // Duration is in seconds, and Last.fm reports 0 for tracks it does not know.
-    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
-};
-
-const getAlbumTracks = async (
-    albumId: string,
-    context?: DiscoveryContext,
-): Promise<DiscoveryTrack[]> => {
-    const apiKey = apiKeyFor(context);
-
-    if (!apiKey) {
-        log.debug('Last.fm album tracks skipped, no API key configured');
-
-        return [];
-    }
-
-    try {
-        const data = await requestJson<LastfmAlbumInfo>(
-            'album.getInfo',
-            toAlbumInfoParams(albumId),
-            apiKey,
-        );
-
-        const album = data?.album;
-        const artist = album?.artist?.trim() || null;
-
-        return toArray(album?.tracks?.track).flatMap((track, index) => {
-            const title = track.name?.trim();
-
-            if (!title) {
-                return [];
-            }
-
-            const rank = Number(track['@attr']?.rank);
-            const position = Number.isFinite(rank) && rank > 0 ? rank : index + 1;
-
-            return [
-                {
-                    artist,
-                    // album.getInfo does not report disc numbers, so the rank is
-                    // the only ordering it gives.
-                    discNumber: 1,
-                    durationMs: toDurationMs(track.duration),
-                    id: track.mbid?.trim() ? track.mbid.trim() : `${albumId}#${position}`,
-                    position,
-                    title,
-                },
-            ];
-        });
-    } catch (error) {
-        log.warn('Last.fm album tracks failed', { error: String(error) });
 
         return [];
     }
@@ -536,11 +517,48 @@ const getRecommendations = async (context?: DiscoveryContext): Promise<Discovery
     }
 };
 
+/**
+ * The album read answers a tracklist for lastfm-mode albums, whose ids are
+ * either an mbid or a synthetic artist::title pair.
+ */
+const getAlbumDetail = async (
+    albumId: string,
+    context?: DiscoveryContext,
+): Promise<null | { details: DiscoveryAlbumDetails; tracks: DiscoveryTrack[] }> => {
+    const apiKey = apiKeyFor(context);
+
+    if (!apiKey) {
+        log.debug('Last.fm album detail skipped, no API key configured');
+
+        return null;
+    }
+
+    try {
+        const params = toAlbumInfoParams(albumId);
+
+        if (!params) {
+            log.warn('Last.fm album detail failed', { error: 'unrecognized album id' });
+
+            return null;
+        }
+
+        const data = await requestJson<LastfmAlbumInfo>('album.getInfo', params, apiKey);
+        const album = data?.album;
+
+        if (!album) {
+            return null;
+        }
+
+        return { details: emptyDetails(), tracks: toTracks(album, albumId) };
+    } catch (error) {
+        log.warn('Last.fm album detail failed', { error: String(error) });
+
+        return null;
+    }
+};
+
 export const lastfmProvider: MetadataProvider = {
-    // Last.fm tags need the API key and this provider is unverified, so release
-    // metadata stays with the catalog provider instead.
-    getAlbumDetails: async (): Promise<DiscoveryAlbumDetails | null> => null,
-    getAlbumTracks,
+    getAlbumDetail,
     getArtistAlbums,
     getFeeds,
     // Last.fm generates recommendations but no playlists.

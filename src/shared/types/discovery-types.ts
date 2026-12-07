@@ -209,18 +209,18 @@ export type EnqueueResult = {
 };
 
 /**
- * A provider implements discovery reads. `getAlbumTracks` may only be called on
- * a provider that returns a full tracklist; providers without one return an
- * empty array rather than inventing data. `getRecommendations` returns nothing
- * for providers with no per-user data, which the capability table marks as
- * `personal: false`.
+ * A provider implements discovery reads. `getAlbumDetail` answers a tracklist and
+ * the release metadata together because both come from the same release read;
+ * splitting them would cost the caller two catalog requests per album. Providers
+ * without a catalog return `null` rather than inventing data. `getRecommendations`
+ * returns nothing for providers with no per-user data, which the capability table
+ * marks as `personal: false`.
  */
 export type MetadataProvider = {
-    getAlbumDetails: (
+    getAlbumDetail: (
         albumId: string,
         context?: DiscoveryContext,
-    ) => Promise<DiscoveryAlbumDetails | null>;
-    getAlbumTracks: (albumId: string, context?: DiscoveryContext) => Promise<DiscoveryTrack[]>;
+    ) => Promise<null | { details: DiscoveryAlbumDetails; tracks: DiscoveryTrack[] }>;
     getArtistAlbums: (artistId: string, context?: DiscoveryContext) => Promise<DiscoveryAlbum[]>;
     getFeeds: (context?: DiscoveryContext) => Promise<DiscoveryFeed[]>;
     /**

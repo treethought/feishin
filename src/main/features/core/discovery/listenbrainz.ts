@@ -533,10 +533,12 @@ const getPlaylistFeeds = async (context?: DiscoveryContext): Promise<DiscoveryFe
 };
 
 export const listenbrainzProvider: MetadataProvider = {
-    // The catalog provider holds the release behind a release group, so the
-    // release metadata is not ListenBrainz's to answer.
-    getAlbumDetails: async (): Promise<DiscoveryAlbumDetails | null> => null,
-    getAlbumTracks: async (): Promise<DiscoveryTrack[]> => [],
+    // The catalog provider holds the release behind a release group, so neither
+    // the release metadata nor its tracklist is ListenBrainz's to answer.
+    getAlbumDetail: async (): Promise<null | {
+        details: DiscoveryAlbumDetails;
+        tracks: DiscoveryTrack[];
+    }> => null,
     getArtistAlbums,
     getFeeds,
     getPlaylistFeeds,

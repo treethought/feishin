@@ -56,14 +56,15 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
     const trackProviderId = METADATA_PROVIDER_CAPABILITIES[album.providerId].catalog
         ? album.providerId
         : TRACKLIST_PROVIDER_ID;
-    const trackQuery = useQuery(discoveryQueries.albumTracks(trackProviderId, album.id, context));
-    // Same provider as the tracklist: the release behind a release group is what
-    // carries the label, catalog number, genres and format.
-    const detailsQuery = useQuery(
-        discoveryQueries.albumDetails(trackProviderId, album.id, context),
+    // The release behind a release group carries its tracklist, label, catalog
+    // number, genres and format, so one read serves both the tracklist and the
+    // metadata rows instead of paying for that release twice.
+    const albumDetailQuery = useQuery(
+        discoveryQueries.albumDetail(trackProviderId, album.id, context),
     );
 
-    const details = detailsQuery.data ?? null;
+    const details = albumDetailQuery.data?.details ?? null;
+    const tracks = albumDetailQuery.data?.tracks ?? [];
 
     const { activeId, play, stop, unavailableIds } = usePreviewAudio();
 
@@ -139,7 +140,7 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
     };
 
     const renderTracks = () => {
-        if (trackQuery.isPending) {
+        if (albumDetailQuery.isPending) {
             return (
                 <Stack gap="xs">
                     {Array.from({ length: TRACK_PLACEHOLDER_COUNT }, (_, index) => (
@@ -149,11 +150,11 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
             );
         }
 
-        if (trackQuery.isError) {
+        if (albumDetailQuery.isError) {
             return <Text size="sm">{t('page.discovery.tracklistFailed')}</Text>;
         }
 
-        if (trackQuery.data.length === 0) {
+        if (tracks.length === 0) {
             return (
                 <Text isMuted size="sm">
                     {t('page.discovery.tracklistEmpty')}
@@ -163,7 +164,7 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
 
         return (
             <Stack gap="xs">
-                {trackQuery.data.map((track) => (
+                {tracks.map((track) => (
                     <Group gap="sm" key={track.id} wrap="nowrap">
                         <Text className={styles.position} isMuted size="xs">
                             {formatPosition(track)}
@@ -221,7 +222,7 @@ export const DiscoveryAlbumDetail = ({ album, context, onClose }: DiscoveryAlbum
 
             <Divider />
 
-            <DiscoveryDownloadPanel album={album} tracks={trackQuery.data ?? []} />
+            <DiscoveryDownloadPanel album={album} tracks={tracks} />
         </Paper>
     );
 };

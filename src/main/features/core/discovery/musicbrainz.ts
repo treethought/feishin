@@ -345,31 +345,25 @@ const getArtistAlbums = async (artistId: string): Promise<DiscoveryAlbum[]> => {
     }
 };
 
-const getAlbumDetails = async (albumId: string): Promise<DiscoveryAlbumDetails | null> => {
+const getAlbumDetail = async (
+    albumId: string,
+): Promise<null | { details: DiscoveryAlbumDetails; tracks: DiscoveryTrack[] }> => {
     try {
         const release = await fetchRelease(albumId);
 
-        return release ? toAlbumDetails(release) : null;
-    } catch (error) {
-        log.error('MusicBrainz album details failed', { error: String(error) });
-        throw error;
-    }
-};
+        if (!release) {
+            return null;
+        }
 
-const getAlbumTracks = async (albumId: string): Promise<DiscoveryTrack[]> => {
-    try {
-        const release = await fetchRelease(albumId);
-
-        return release ? toTracks(release) : [];
+        return { details: toAlbumDetails(release), tracks: toTracks(release) };
     } catch (error) {
-        log.error('MusicBrainz album tracks failed', { error: String(error) });
+        log.error('MusicBrainz album detail failed', { error: String(error) });
         throw error;
     }
 };
 
 export const musicbrainzProvider: MetadataProvider = {
-    getAlbumDetails,
-    getAlbumTracks,
+    getAlbumDetail,
     getArtistAlbums,
     getFeeds: async (): Promise<DiscoveryFeed[]> => [],
     // MusicBrainz has no per-user data, so it has neither playlists nor recommendations.

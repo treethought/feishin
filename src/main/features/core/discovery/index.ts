@@ -91,19 +91,11 @@ ipcMain.handle(
 );
 
 ipcMain.handle(
-    'discovery-album-details',
+    'discovery-album-detail',
     (
         _event,
         args: { albumId: string; context?: DiscoveryContext; providerId: MetadataProviderId },
-    ) => providerFor(args.providerId).getAlbumDetails(args.albumId, args.context),
-);
-
-ipcMain.handle(
-    'discovery-album-tracks',
-    (
-        _event,
-        args: { albumId: string; context?: DiscoveryContext; providerId: MetadataProviderId },
-    ) => providerFor(args.providerId).getAlbumTracks(args.albumId, args.context),
+    ) => providerFor(args.providerId).getAlbumDetail(args.albumId, args.context),
 );
 
 ipcMain.handle(
