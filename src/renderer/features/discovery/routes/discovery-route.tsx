@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query';
 import isElectron from 'is-electron';
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './discovery-route.module.css';
@@ -68,6 +68,15 @@ const DiscoveryPage = () => {
 
     const [query, setQuery] = useState('');
     const [selectedAlbum, setSelectedAlbum] = useState<DiscoveryAlbum | null>(null);
+    const contentRef = useRef<HTMLDivElement | null>(null);
+
+    // The detail renders above the results, so selecting a card further down would
+    // mount it off-screen and read as a click that did nothing.
+    useEffect(() => {
+        if (selectedAlbum) {
+            contentRef.current?.scrollTo({ behavior: 'smooth', top: 0 });
+        }
+    }, [selectedAlbum]);
 
     const context = useMemo<DiscoveryContext>(
         () => ({ credentials: { lastfmApiKey, lastfmUsername, listenbrainzUsername } }),
@@ -184,7 +193,7 @@ const DiscoveryPage = () => {
                     </Group>
                 </Group>
             </PageHeader>
-            <div className={styles.content}>
+            <div className={styles.content} ref={contentRef}>
                 <Stack gap="lg">
                     {selectedAlbum && (
                         <DiscoveryAlbumDetail
