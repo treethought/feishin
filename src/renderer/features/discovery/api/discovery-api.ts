@@ -1,6 +1,9 @@
 import { queryOptions } from '@tanstack/react-query';
 
+import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { discoveryKeys } from '/@/renderer/features/discovery/api/query-keys';
+import { albumKey } from '/@/renderer/features/discovery/utils/dedupe';
+import { logger } from '/@/renderer/utils/logger';
 import {
     DiscoveryContext,
     DiscoveryCredentials,
@@ -10,10 +13,26 @@ import {
     MetadataProviderCapabilities,
     MetadataProviderId,
 } from '/@/shared/types/discovery-types';
+import { AlbumListQuery, AlbumListSort, SortOrder } from '/@/shared/types/domain-types';
 
 const TERMINAL_STATES: DownloadTask['state'][] = ['cancelled', 'completed', 'errored'];
 
 const POLL_INTERVAL_MS = 2000;
+
+/** Large pages keep the library sweep to a handful of requests. */
+const LIBRARY_ALBUM_PAGE_SIZE = 500;
+
+/**
+ * Hard stop for the library sweep. A library above the cap keeps the albums the
+ * name sort lists first, so owned releases further down that order still appear in
+ * the feeds: the filter degrades instead of turning one page render into an
+ * unbounded number of requests.
+ */
+const LIBRARY_ALBUM_KEY_CAP = 5000;
+
+/** Reading every album is expensive, so the set survives navigation but not a long session. */
+const LIBRARY_ALBUM_KEY_STALE_TIME_MS = 1000 * 60 * 5;
+const LIBRARY_ALBUM_KEY_GC_TIME_MS = 1000 * 60 * 10;
 
 /**
  * The bridge only exists in Electron, and every call here goes through it, so a
@@ -98,6 +117,64 @@ export const discoveryQueries = {
             enabled: hasCapability(providerId, 'feeds'),
             queryFn: () => getDiscoveryBridge().getFeeds(providerId, context),
             queryKey: discoveryKeys.feeds(providerId, context),
+        }),
+    libraryAlbumKeys: (serverId?: string) =>
+        queryOptions({
+            // No server means no library to compare against, so the sweep stays idle
+            // rather than asking a server that is not there.
+            enabled: Boolean(serverId),
+            gcTime: LIBRARY_ALBUM_KEY_GC_TIME_MS,
+            queryFn: async ({ client, signal }) => {
+                const keys = new Set<string>();
+
+                if (!serverId) {
+                    return keys;
+                }
+
+                // A page that fails leaves the set empty on purpose: the feeds then
+                // render unfiltered instead of failing the discovery page.
+                try {
+                    for (
+                        let startIndex = 0;
+                        startIndex < LIBRARY_ALBUM_KEY_CAP;
+                        startIndex += LIBRARY_ALBUM_PAGE_SIZE
+                    ) {
+                        const query: AlbumListQuery = {
+                            limit: LIBRARY_ALBUM_PAGE_SIZE,
+                            sortBy: AlbumListSort.NAME,
+                            sortOrder: SortOrder.ASC,
+                            startIndex,
+                        };
+
+                        const page = await client.fetchQuery(
+                            albumQueries.list({ query, serverId }),
+                        );
+
+                        for (const album of page.items) {
+                            keys.add(
+                                albumKey({ artist: album.albumArtistName, title: album.name }),
+                            );
+                        }
+
+                        const isExhausted =
+                            page.items.length < LIBRARY_ALBUM_PAGE_SIZE ||
+                            (page.totalRecordCount !== null &&
+                                startIndex + page.items.length >= page.totalRecordCount);
+
+                        if (isExhausted || signal.aborted) {
+                            break;
+                        }
+                    }
+                } catch (error) {
+                    logger.warn('Could not read the library album list for discovery', { error });
+
+                    return new Set<string>();
+                }
+
+                return keys;
+            },
+            queryKey: discoveryKeys.libraryAlbumKeys(serverId),
+            staleTime: LIBRARY_ALBUM_KEY_STALE_TIME_MS,
         }),
     playlistFeeds: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         queryOptions({

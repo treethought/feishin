@@ -506,6 +506,7 @@
             "enqueueSuccess": "Queued {{count}} files",
             "feedsEmpty": "No discovery feeds are available",
             "feedsFailed": "Could not load discovery feeds",
+            "feedsLastfmNeedsUsername": "Last.fm needs a username for a personalized feed. Non-personalized feeds are off in settings.",
             "filesFrom": "Files from {{username}}",
             "findSources": "Find sources",
             "findSourcesFailed": "Could not search for sources",

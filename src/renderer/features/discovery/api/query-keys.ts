@@ -24,8 +24,9 @@ const identityFingerprint = (context?: DiscoveryContext) =>
     ].join('|');
 
 /**
- * Discovery reads are provider and backend calls rather than music server calls,
- * so they have no server id and cannot live in the shared query keys.
+ * Discovery's provider and backend reads are not music server calls, so they have
+ * no server id and cannot live in the shared query keys. The library sweep is the
+ * exception: it reads one server and carries that id.
  */
 export const discoveryKeys = {
     albumDetail: (providerId: MetadataProviderId, albumId: string) =>
@@ -45,6 +46,13 @@ export const discoveryKeys = {
         ['discovery', 'feeds', providerId, identityFingerprint(context)] as const,
     /** Prefix over every provider's feeds, so one control can refresh them all. */
     feedsScope: ['discovery', 'feeds'] as const,
+    /**
+     * The library sweep is keyed by server, unlike the provider reads above: two
+     * servers hold different albums. It stays outside the feed scopes so a feed
+     * refresh never triggers a library re-read.
+     */
+    libraryAlbumKeys: (serverId?: string) =>
+        ['discovery', 'library-album-keys', serverId ?? ''] as const,
     playlistFeeds: (providerId: MetadataProviderId, context?: DiscoveryContext) =>
         ['discovery', 'playlist-feeds', providerId, identityFingerprint(context)] as const,
     /** Prefix over every provider's generated playlists, refreshed alongside the feeds. */

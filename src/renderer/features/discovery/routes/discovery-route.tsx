@@ -1,4 +1,4 @@
-import { useIsFetching, useQueries, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import isElectron from 'is-electron';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,10 +12,11 @@ import { DiscoveryAlbumDetail } from '/@/renderer/features/discovery/components/
 import { DiscoveryAlbumGrid } from '/@/renderer/features/discovery/components/discovery-album-grid';
 import { DiscoveryFeeds } from '/@/renderer/features/discovery/components/discovery-feeds';
 import { DiscoverySearchInput } from '/@/renderer/features/discovery/components/discovery-search-input';
-import { dedupeAlbums } from '/@/renderer/features/discovery/utils/dedupe';
+import { albumKey, dedupeAlbums } from '/@/renderer/features/discovery/utils/dedupe';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { useCurrentServerId } from '/@/renderer/store';
 import {
     useDiscoveryEnabled,
     useDiscoverySettings,
@@ -31,6 +32,7 @@ import { Text } from '/@/shared/components/text/text';
 import {
     DiscoveryAlbum,
     DiscoveryContext,
+    DiscoveryFeed,
     DiscoveryProviderMode,
     METADATA_PROVIDER_CAPABILITIES,
     MetadataProviderId,
@@ -68,6 +70,7 @@ const DiscoveryPage = () => {
         useDiscoverySettings();
     const lastfmApiKey = useLastfmApiKey();
     const queryClient = useQueryClient();
+    const serverId = useCurrentServerId();
 
     // Both feed groups count as one busy state, so the control spins until the
     // slowest refetch settled.
@@ -125,6 +128,11 @@ const DiscoveryPage = () => {
     // on names.
     const albums = dedupeAlbums(albumQueries.flatMap((albumQuery) => albumQuery.data ?? []));
 
+    // One cached library sweep answers "do I already own this?" for every feed row.
+    // The data may be absent for a while, which the feed render treats as "no filter".
+    const libraryAlbumKeysQuery = useQuery(discoveryQueries.libraryAlbumKeys(serverId));
+    const libraryAlbumKeys = libraryAlbumKeysQuery.data;
+
     // Sitewide feeds are the same for everyone, so they stay hidden until the
     // user asks for them. Everything else about the feed render path is untouched.
     const sitewideOrPersonalFeeds = feedQueries
@@ -133,10 +141,28 @@ const DiscoveryPage = () => {
 
     // Playlist sections follow the feeds the user already knows: the new rows are
     // additive rather than a reordering.
+    //
+    // Owned releases are noise on a discovery page. The filter drops items from the
+    // whole row, before a section slices it for "show more", so a filtered section
+    // still renders a full row instead of shrinking.
+    const dropOwnedAlbums = (feed: DiscoveryFeed): DiscoveryFeed => {
+        if (!libraryAlbumKeys) {
+            return feed;
+        }
+
+        return {
+            ...feed,
+            items: feed.items.filter(
+                (album) =>
+                    !libraryAlbumKeys.has(albumKey({ artist: album.artist, title: album.title })),
+            ),
+        };
+    };
+
     const feeds = [
         ...sitewideOrPersonalFeeds,
         ...playlistFeedQueries.flatMap((feedQuery) => feedQuery.data ?? []),
-    ];
+    ].map(dropOwnedAlbums);
 
     const isSearchPending = albumQueries.some((albumQuery) => albumQuery.isPending);
     // One provider failing must not hide the other provider's results, so this is
@@ -206,6 +232,16 @@ const DiscoveryPage = () => {
         }
 
         if (!hasItems) {
+            // In Last.fm mode every feed is personalized, so without a username there
+            // is nothing to render; name the reason instead of leaving the area blank.
+            if (providerMode === 'lastfm' && !lastfmUsername.trim()) {
+                return (
+                    <Text isMuted size="sm">
+                        {t('page.discovery.feedsLastfmNeedsUsername')}
+                    </Text>
+                );
+            }
+
             return (
                 <Text isMuted size="sm">
                     {t('page.discovery.feedsEmpty')}
